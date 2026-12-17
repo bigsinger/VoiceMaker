@@ -11,12 +11,14 @@ function on(id,fn){$(id).onclick=()=>attempt(fn)}
 function modal(title,content,markup=false){txt('dialogTitle',title);if(markup)$('inner').innerHTML=content;else $('inner').textContent=content;$('dialog').showModal()}
 on('dismiss',()=>$('dialog').close());
 const pagefile=location.protocol==='file:', names={A:'VoxCPM',B:'OmniVoice',C:'Qwen3-TTS',H:'Higgs TTS 3',V:'VoiceStudio'};
-let comparing=false,variants=[];
+let normalSteps=96,fastSteps=16,comparing=false,variants=[],priority='similarity';
+const priorityNames={similarity:'相似度优先',original:'原声优先',speed:'速度优先'};
+const formatNames={mp3:'MP3',wav:'WAV',flac:'FLAC',both:'MP3 + WAV'};
 let api='',token='',hw=null,clips=[],busy=false,job='',engine='B',level=0,tokenLimit=0,current=null,tab='studio',refplayer=null,clipUrl='',mixUrl='',stopAt=0,wave=[];
 const base='shengyu_v1', a=$('audio');
 const {profiles,voices:stock,studies}=window.studioData,voices=[...stock,...studies];
-const table='<div class="scrollTable"><table><tr><th>档位</th><th>A</th><th>C</th><th>参考</th><th>按档候选</th><th>建议内存</th></tr>'+profiles.map((p,i)=>'<tr><td>'+p.name+'</td><td>'+(i<2?'0.5B':'2B')+'</td><td>'+(i<3?'0.6B':'1.7B')+'</td><td>'+p.sec+' 秒</td><td>≤ '+p.takes+'</td><td>'+p.ram+' GB</td></tr>').join('')+'</table></div><p>同一档位下，B 和 V 使用 OmniVoice Q8，H 使用 Higgs 4B。档位还会调整分段长度。原声优先默认持续至 90%，关闭后才按档位分配候选。H 的 CPU 模式建议 32 GB 内存，至少预留 13.2 GiB 可用内存。</p>';
-profiles.forEach((p,i)=>{const b=el('button',p.name);b.dataset.val=i+1;$('tier').append(b)});
+const table='<div class="scrollTable"><table><tr><th>档位</th><th>A</th><th>C</th><th>参考</th><th>按档候选</th><th>建议内存</th></tr>'+profiles.map((p,i)=>'<tr><td>'+p.name+'</td><td>'+(i<2?'0.5B':'2B')+'</td><td>'+(i<3?'0.6B':'1.7B')+'</td><td>'+p.sec+' 秒</td><td>≤ '+p.takes+'</td><td>'+p.ram+' GB</td></tr>').join('')+'</table></div><p>同一档位下，B 和 V 使用 OmniVoice Q8，H 使用 Higgs 4B。档位还会调整分段长度。相似度优先默认持续至 90%，原声优先按档位分配候选，速度优先只生成一次。H 的 CPU 模式建议 32 GB 内存，至少预留 13.2 GiB 可用内存。</p>';
+profiles.forEach((p,i)=>{const b=el('button',p.name);b.dataset.val=i+1;b.append(el('small'));$('tier').append(b)});
 function mapped(x){return x.level??({8:1,16:3,32:5}[x.tier]||0)}
 function levelName(x){return x.profile||(x.tier?x.tier+' GB（旧版）':'')}
 const forms={
@@ -37,15 +39,19 @@ Object.entries(forms).forEach(([id,[label,...items]],i)=>{
  wrap.append(node);$(i<4?'style':'advanced').append(wrap)
 });
 function options(){
- const v={engine,level,tokens:tokenLimit,fidelity:$('fidelity').checked,steps:Number($('steps').value),temp:Number($('temp').value)};
+ const v={engine,level,tokens:tokenLimit,priority,format:$('format').value,bitrate:Number($('bitrate').value),subtitles:$('subtitles').checked,steps:priority==='speed'?fastSteps:normalSteps,normalSteps,fastSteps,temp:Number($('temp').value)};
  for(const k of Object.keys(forms))v[k]=['pause','speed','seed','takes','milk','pitch'].includes(k)?Number($(k).value):$(k).value;
  return v
 }
 function setOpts(v={}){
- if(v.untilTarget)v={...v,takes:0};
+ if(v.requestedTakes!=null||v.untilTarget)v={...v,takes:v.requestedTakes??0};
+ priority=Object.hasOwn(priorityNames,v.priority)?v.priority:v.fidelity===false?'speed':'similarity';
+ $('format').value=formatNames[v.format]?v.format:'mp3';
+ $('bitrate').value=[96,128,160].includes(v.bitrate)?v.bitrate:128;
+ $('subtitles').checked=v.subtitles===true;
  engine=names[v.engine]?v.engine:'B';level=[1,2,3,4,5].includes(mapped(v))?mapped(v):0;
- tokenLimit=v.tokens||0;$('fidelity').checked=v.fidelity!==false;
- $('stepsN').value=$('steps').value=v.steps||96;$('temp').value=v.temp||.8;
+ tokenLimit=v.tokens||0;
+ normalSteps=v.normalSteps||(priority==='speed'?96:v.steps)||96;fastSteps=v.fastSteps||(priority==='speed'?Math.min(16,v.steps||16):16);$('temp').value=v.temp||.8;
  for(const k of Object.keys(forms)){
   const field=$(k);
   if(k==='seed')field.value=v.seed||'';
@@ -55,13 +61,23 @@ function setOpts(v={}){
 }
 function update(){
  const activeLevel=level||hw?.level||3,p=profiles[activeLevel-1];
- for(const id of ['engine','tier'])for(const b of all('#'+id+' button')){
-  const yes=b.dataset.val===String(id==='engine'?engine:activeLevel);
+ for(const id of ['engine','tier','priority'])for(const b of all('#'+id+' button')){
+  const yes=b.dataset.val===String(id==='engine'?engine:id==='priority'?priority:activeLevel);
+  if(id==='tier'){
+   const n=+b.dataset.val,row=profiles[n-1];
+   const label=engine==='A'?(n>=3?'2B':'0.5B'):engine==='C'?(n>=4?'1.7B':'0.6B'):engine==='H'?row.hLength+' 字/段':'参考 '+row.sec+' 秒';
+   b.querySelector('small').textContent=label;
+   b.title=row.name+' · '+(engine==='H'?row.hLength:row.length)+' 字/段 · 参考 '+row.sec+' 秒 · 建议内存 '+(engine==='H'?32:row.ram)+' GB';
+  }
   b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',yes)
  }
  const tempMode=['C','H'].includes(engine),h=engine==='H',v=engine==='V',design=v&&!clips.length;
  const cfg=options(),len=$('text').value.length;
+ const fast=priority==='speed',original=priority==='original';
  $('stepsBox').hidden=tempMode;$('tempBox').hidden=!tempMode;
+ $('presets').hidden=fast;
+ $('steps').max=$('stepsN').max=fast?16:128;
+ $('steps').value=$('stepsN').value=fast?Math.min(16,cfg.steps):cfg.steps;
  $('provider').hidden=!v&&!h;
  txt('provider',v?'VoiceStudio · 自动定时，清空素材可设计新声线。':'Powered by Boson AI Higgs Audio · 4B');
  txt('tempN',Number($('temp').value).toFixed(2));
@@ -72,16 +88,24 @@ function update(){
  const size=engine==='A'?(activeLevel>=3?'2B':'0.5B'):h?'4B':['B','V'].includes(engine)?'Q8':activeLevel>=4?'1.7B':'0.6B';
  const needs=h?9.5:['B','V'].includes(engine)?1.85:size==='2B'?4.1:size==='1.7B'?4.35:2.8;
  const dev=cfg.device==='auto'?hw?(hw.freeV>=needs?'Vulkan':'CPU'):'待检测':cfg.device.toUpperCase();
- const wanted=h?32:p.ram,num=cfg.takes||(design?1:p.takes),continuous=!design&&cfg.fidelity&&!cfg.takes;
- $('takes').options[0].textContent=design?'自动 · 1 条':cfg.fidelity?'持续至 90%':'跟随档位';
+ const wanted=h?32:p.ram,num=fast?1:cfg.takes||(design?1:p.takes),continuous=!design&&priority==='similarity'&&!cfg.takes;
+ $('takesLabel').hidden=fast;
+ $('takes').options[0].textContent=design?'自动 · 1 条':original?'跟随档位':'持续至 90%';
  txt('etaLabel',continuous?'首轮预计用时':'预计生成用时');
  txt('strategy',names[engine]+' '+size+'  ·  '+dev+'  ·  '+(h?p.hLength:p.length)+' 字/段  ·  '+(continuous?'逐段 ≥ 90%':'最多 '+num+' 候选'));
  const warn=!!hw&&(hw.ram<wanted-1||h&&dev==='CPU'&&hw.free<13.2||cfg.device==='vulkan'&&hw.freeV<needs);
  $('memoryAdvice').classList.toggle('risk',warn);
- txt('memoryAdvice','建议内存 '+wanted+' GB'+(hw?'，本机 '+Math.round(hw.ram)+' GB':'')+(warn?' · 资源偏紧，建议先试一段':h?' · CPU 需空闲 13.2 GiB':design?' · 无参考设计':' · 参考最多 '+p.sec+' 秒'));
- $('fidelity').disabled=design;
- txt('targetHint',design?'未选素材，将按年龄与性别设计新声线。':!cfg.fidelity?'按台词匹配度择优，允许语气自动调整音高与速度。':
-  continuous?'首轮后只重试低于 90% 的段落，不限次数。可能一直无法达标，可随时点「保留最佳」收尾。':'每段最多 '+num+' 条。到上限即保存，未达标可选「持续至 90%」。');
+ txt('memoryAdvice','建议内存 '+wanted+' GB'+(hw?' · 本机 '+Math.round(hw.ram)+' GB':'')+(warn?' · 余量偏低，建议先试一段':h?' · CPU 需空闲 13.2 GiB':design?' · 无参考设计':' · 参考最多 '+p.sec+' 秒'));
+ txt('targetHint',fast?'每段一次，跳过自动评分。'+(tempMode?'保留生成上限。':'最多 16 步。')+(design?'当前为无参考设计。':''):
+  design?'无参考声音，按年龄和性别设计音色，不评相似度。':
+  original?'保留原始音色，不做音色均衡。每段最多 '+num+' 条。':
+  continuous?'逐段重试至 90%，次数不限，可随时保留最佳。':'每段最多 '+num+' 条，到上限即保存。');
+ const overrides=['age','gender','tone','speed'].filter(k=>$(k).selectedIndex>0).map(k=>$(k).selectedOptions[0].textContent);
+ txt('expressionHint',overrides.join(' · ')||'年龄、性别、语气与语速');
+ const mp3=['mp3','both'].includes(cfg.format);
+ $('bitrateLabel').hidden=!mp3;$('lossless').hidden=mp3;
+ const summary=formatNames[cfg.format]+(mp3?' · '+cfg.bitrate+' kbps':' · 24 位')+(cfg.subtitles?' · SRT 字幕':' · 无字幕');
+ txt('saveHint',summary);$('make').title=summary;
  const demo=clips[0]?.preset?.transcript?clips[0].preset:null;
  txt('refLabel',demo&&demo.dur<=p.sec+.02?'已配示例台词':demo?'片段将截短，自动识别':'默认离线识别');
  $('transcript').placeholder=demo&&demo.dur<=p.sec+.02?demo.transcript:'可选。填写实际片段的准确台词，留空自动识别。';
@@ -103,10 +127,16 @@ on('autoLevel',()=>{level=0;save()});
 on('resetTokens',()=>{tokenLimit=0;save()});
 $('tokens').oninput=()=>{tokenLimit=+$('tokens').value;save()};
 $('tokensN').onchange=()=>{tokenLimit=Math.max(64,Math.min(1024,Math.round(+$('tokensN').value||0)));save()};
-$('fidelity').onchange=save;
-for(const b of all('#presets button'))b.onclick=()=>{$('stepsN').value=$('steps').value=b.dataset.n;save()};
-$('steps').oninput=()=>{$('stepsN').value=$('steps').value;save()};
-$('stepsN').onchange=()=>{$('steps').value=Math.min(128,Math.max(4,Math.round(+$('stepsN').value||96)));$('stepsN').value=$('steps').value;save()};
+for(const b of all('#priority button'))b.onclick=()=>{priority=b.dataset.val;save()};
+for(const k of ['format','bitrate','subtitles'])$(k).onchange=save;
+function changeSteps(value){
+ if(priority==='speed')fastSteps=Math.min(16,Math.max(4,Math.round(+value||16)));
+ else normalSteps=Math.min(128,Math.max(4,Math.round(+value||96)));
+ save()
+}
+for(const b of all('#presets button'))b.onclick=()=>changeSteps(b.dataset.n);
+$('steps').oninput=()=>changeSteps($('steps').value);
+$('stepsN').onchange=()=>changeSteps($('stepsN').value);
 for(const id of ['name','text','temp',...Object.keys(forms)])$(id).oninput=save;
 on('reset',()=>{setOpts();save();toast('已恢复默认设置，有参考声音时持续优化至 90%')});
 on('rename',()=>{$('name').focus();$('name').select()});$('name').onkeydown=e=>{if(e.key==='Enter')$('name').blur()};
@@ -251,14 +281,21 @@ function studyInfo(v,back=()=>voiceLibrary('学习样音')){
  pop(v.name+' · '+v.style,source,el('p','参考时间 '+v.span,'hint'),el('p',v.note,'studyNote'),panel,hint,pick,foot)
 }
 function countVoices(){txt('voiceTotal','全部 '+voices.filter(v=>v.dur).length+' 种 ›')}
-function voiceLibrary(initial='全部'){
+function lookup(hint){
+ const input=el('input','','shelfSearch');input.type='search';input.placeholder=hint;
+ input.setAttribute('aria-label',hint);return input
+}
+function voiceLibrary(initial='全部',query=''){
  a.pause();stopRef();
  const filters=el('div','','line shelfTabs'),list=el('div','','voiceList');
- let category=initial;
+ const search=lookup('搜索人物、年龄或声音风格');search.value=query;
+ const count=el('small','','matchCount');let category=initial;
  function draw(){
   haltDemo();list.replaceChildren();countVoices();
   for(const b of filters.children)b.setAttribute('aria-pressed',category===b.textContent);
-  for(const v of category==='学习样音'?studies:[...studies.filter(v=>v.dur),...stock]){
+  const q=search.value.trim().toLowerCase();
+  for(const v of category==='学习样音'?studies:[...studies.filter(v=>v.dur||q),...stock]){
+   if(q&&![v.name,v.style,v.age,v.sex+'声',v.source].some(t=>t?.toLowerCase().includes(q)))continue;
    const archive=v.age==='历史';
    if(!['全部',v.sex+'声',v.age,v.url?'学习样音':archive?'历史录音':'AI 角色'].includes(category))continue;
    const row=el('div','','voiceRow'),copy=el('div','','voiceCopy'),playing=button('',async()=>{
@@ -271,7 +308,7 @@ function voiceLibrary(initial='全部'){
     }catch(e){if(demoAudio===player){haltDemo();toast('试听失败，请检查本地样音文件')}}
    },'roundPlay','play');
    playing.title='试听 '+v.name;playing.setAttribute('aria-label',playing.title);
-   const detail=()=>studyInfo(v,()=>voiceLibrary(category));
+   const detail=()=>studyInfo(v,()=>voiceLibrary(category,search.value));
    copy.append(el('b',v.name));
    if(v.url)copy.append(button('出处与练习',detail,'studySource'));
    copy.append(el('small',(v.url?'学习样音':archive?'历史录音':v.age+v.sex+'声')+' · '+v.style+' · '+(v.dur?duration(v.dur):'待导入')));
@@ -280,29 +317,51 @@ function voiceLibrary(initial='全部'){
    const select=button(chosen?'已选':'使用',()=>useVoice(v),chosen?'mint':'border');
    select.setAttribute('aria-label','使用 '+v.name);row.append(avatar(v),copy,playing,select);list.append(row)
   }
+  count.textContent=list.childElementCount+' 条';
+  if(!list.childElementCount)list.append(el('p','没有匹配的声音，试着换一个名字或筛选条件。','empty'));
   list.scrollTop=0
  }
- for(const name of ['全部','学习样音','女声','男声','儿童','长者','历史录音'])filters.append(button(name,()=>{category=name;draw()}));
+ const top=el('div','','searchLine');top.append(search,count);search.oninput=draw;
+ for(const name of ['全部','学习样音','女声','男声','儿童','少年','青年','中年','长者','历史录音'])filters.append(button(name,()=>{category=name;draw()}));
  draw();$('dialog').classList.add('shelf');
- pop('示例声音库',filters,list,el('p','「学习样音」含节目出处、时间点与原创 AI 练习。角色声音由 AI 创作，历史录音保留底噪。请勿将合成语音当作本人原话。','hint'))
+ pop('示例声音库',top,filters,list,el('p','「学习样音」含节目出处、时间点与原创 AI 练习。角色声音由 AI 创作，历史录音保留底噪。请勿将合成语音当作本人原话。','hint'))
 }
-function scriptLibrary(){
+function scriptLibrary(initial){
  const shelf=el('div','','scriptShelf'),list=el('div','','scriptList'),preview=el('div','','scriptPreview');
  const heading=el('h3'),author=el('small'),body=el('div','','sampleBody'),foot=el('div','','line scriptFoot'),count=el('small');
- let chosen=window.scriptsLibrary.find(v=>v.body===$('text').value)||window.scriptsLibrary[0];
+ const search=lookup('搜索标题、作者、体裁或正文');
+ let chosen=initial||window.scriptsLibrary.find(v=>v.body===$('text').value)||window.scriptsLibrary[0];
  const load=button('使用这篇',()=>{if(fill(chosen.body,chosen.title)){$('dialog').close();$('text').focus({preventScroll:true})}},'primary right','file');
  function choose(v){
   chosen=v;heading.textContent=v.title;author.textContent=v.by;body.textContent=v.body;
   count.textContent=v.body.replace(/\s/g,'').length+' 字 · 约 '+clock(v.body.replace(/[\s\p{P}]/gu,'').length/3.7);
-  for(const [i,b] of [...list.children].entries())b.setAttribute('aria-pressed',window.scriptsLibrary[i]===v);
+  for(const b of list.children)b.setAttribute('aria-pressed',b.item===v);
   body.scrollTop=0
  }
- for(const v of window.scriptsLibrary){
-  const opt=button('',()=>choose(v),'scriptOpt');opt.append(el('small',v.genre),el('span',v.title));list.append(opt)
+ function filter(){
+  const q=search.value.trim().toLowerCase();
+  const matches=window.scriptsLibrary.filter(v=>[v.genre,v.title,v.by,v.body,v.genre==='十六行诗'?'16行诗':'',v.title.includes('乔布斯')?'乔布斯家书写给家人的信':''].some(t=>t.toLowerCase().includes(q)));
+  list.replaceChildren();
+  for(const v of matches){
+   const opt=button('',()=>choose(v),'scriptOpt');opt.item=v;
+   opt.append(el('small',v.genre),el('span',v.title));list.append(opt)
+  }
+  preview.hidden=!matches.length;
+  if(!matches.length){list.append(el('p','没有找到文稿，请换个关键词。','hint'));return}
+  choose(matches.includes(chosen)?chosen:matches[0]);
+  list.scrollTop=0
  }
+ search.oninput=filter;
  foot.append(count,load);preview.append(heading,author,body,foot);shelf.append(list,preview);
- $('dialog').classList.add('shelf');pop('示例文稿',shelf);choose(chosen)
+ $('dialog').classList.add('shelf');pop('示例文稿',search,shelf);filter();
+ list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
 }
+const scriptSamples=window.scriptsLibrary;
+for(const [label,key] of [['十六行诗','春江花月夜'],['乔布斯家书','乔布斯'],['睡前童话','萤火虫'],['电台开场','给明天']]){
+ const v=scriptSamples.find(x=>x.title.includes(key));
+ $('quickScripts').append(button(label,()=>scriptLibrary(v),'quickScript'))
+}
+$('quickScripts').append(button('全部 '+scriptSamples.length+' 篇 ›',()=>scriptLibrary(),'text right'));
 on('demo',voiceLibrary);
 for(const key of ['demo','libai','alice']){const v=voices.find(x=>x.id===key);const b=button(v.name,()=>useVoice(v),'quick'); b.prepend(avatar(v));b.title=v.style+' · 选作参考声音';$('quickVoices').append(b)}
 const total=button('全部 '+stock.length+' 种 ›',()=>voiceLibrary(),'text right');total.id='voiceTotal';$('quickVoices').append(total);
@@ -313,14 +372,14 @@ function fill(s,title){
  if(s.length>12000)return toast('文稿超过 12000 字，请分集导入');
  $('text').value=s;$('name').value=title;$('text').scrollTop=0;save();return true
 }
-on('example',scriptLibrary);
+on('example',()=>scriptLibrary());
 on('txt',()=>$('txtFile').click());$('txtFile').onchange=async()=>{const f=$('txtFile').files[0];if(f){if(f.size<100000)fill(await f.text(),f.name.replace(/\.\w+$/,''));else toast('文稿太大，请分集导入')}$('txtFile').value=''};
 on('wipe',()=>{if(!$('text').value||confirm('清空文稿？')){$('text').value='';save()}});
 function setBusy(v){
  busy=v;$('busy').hidden=!v;$('make').hidden=v;$('preview').disabled=v;$('compare').disabled=v;$('new').disabled=v;
- for(const id of ['source','engine','tier','autoLevel','voiceTarget','style','advanced','stepsBox','tempBox','sections','reset','destination','transcript'])$(id).inert=v;
+ for(const id of ['source','engine','tier','autoLevel','voiceTarget','renderOptions','style','advanced','stepsBox','tempBox','sections','reset','destination','transcript'])$(id).inert=v;
  $('keep').hidden=true;$('cancel').disabled=!v||!job;if(!v)predict();
- $('text').readOnly=v;$('name').readOnly=v;
+ $('quickScripts').inert=v;$('text').readOnly=v;$('name').readOnly=v;
  for(const id of ['example','txt','wipe'])$(id).disabled=v
 }
 function showFailure(e){
@@ -337,7 +396,7 @@ async function start(mode='full',index=-1,letter=null,original=null){
  if(mode==='redo'&&!confirm('只重新生成第 '+(index+1)+' 段？将使用当前素材和设置，其他段落保留，另存为新版。'))return;
  if(!letter){variants=[];$('auditions').hidden=true}
  const opts={...options(),engine:letter||engine,compare:!!letter,compareLimit:auditionKeys.includes('H')?16:22,title:$('name').value,text:$('text').value,mode,index,previous:current?.id,transcript:$('transcript').value};
- if(original)Object.assign(opts,{previous:original.id,title:original.title,text:original.text,seed:0,fidelity:true,transcript:original.ref.text});
+ if(original)Object.assign(opts,{previous:original.id,title:original.title,text:original.text,seed:0,priority:'similarity',steps:normalSteps,transcript:original.ref.text});
  try{
   a.pause();stopRef();job='';setBusy(true);txt('elapsed','仅传到本机引擎');$('progress').value=0;
   const ids=[];
@@ -403,7 +462,7 @@ on('compare',()=>{
  function sync(){
   selected=[...picker.querySelectorAll('input:checked')].map(o=>o.value).join('');
   go.disabled=selected.length<2;
-  hint.textContent=(options().fidelity&&!options().takes?'每版持续至 90%，点「保留最佳」可进入下一版。':'')+'已选 '+selected.length+' 种。依次生成同一段开头（最多 '+(selected.includes('H')?16:22)+' 字左右），每一版单独保存。Higgs 在 CPU 上耗时较长。'
+  hint.textContent=(priority==='similarity'&&!options().takes?'每版持续至 90%，点「保留最佳」可进入下一版。':'')+'已选 '+selected.length+' 种。依次生成同一段开头（最多 '+(selected.includes('H')?16:22)+' 字左右），每一版单独保存。Higgs 在 CPU 上耗时较长。'
  }
  for(const [k,v] of Object.entries(names)){
   const item=el('label','','checkOpt'),box=el('input');
@@ -473,16 +532,26 @@ function scoreLabel(score,met){
 function allReached(report){
  return report.parts.every(p=>p.score!=null&&p.score>=90)
 }
+function playable(d){
+ return ['wav','flac','mp3'].find(ext=>(d.exports||['mp3']).includes(ext))
+}
+a.addEventListener('timeupdate',()=>{
+ if(!current||$('captionPreview').hidden)return;
+ const line=current.parts.find(p=>p.start<=a.currentTime&&a.currentTime<p.end);
+ txt('captionPreview',line?.text||'')
+});
 async function loadMix(d){
- const blob=await call('read',{id:d.id,ext:'mp3'},'blob');
+ const exts=d.exports||['mp3','wav','srt','json'];
+ const blob=await call('read',{id:d.id,ext:playable(d)},'blob');
+ $('captionPreview').hidden=!exts.includes('srt');txt('captionPreview','');
  current=d;showVariants(d);txt('lastScore',d.voiceScore!=null||d.voiceGoal?scoreLabel(d.voiceScore,d.voiceGoal?.reached):'');
  call('analysis',{id:d.id}).then(v=>{if(current?.id===d.id&&v.report)txt('lastScore',scoreLabel(v.report.score,allReached(v.report)))}).catch(()=>{});if(tab!=='studio')page('studio');$('result').hidden=false;
  a.pause();if(mixUrl)URL.revokeObjectURL(mixUrl);
  stopAt=0;a.src=mixUrl=URL.createObjectURL(blob);
  const c=d.config,m=d.metrics,r=d.ref;
  txt('outTitle',d.title+' · '+({full:'完整作品',preview:'首段试听',redo:'重做版本',refine:'声线优化'}[d.mode]));
- txt('detail',names[c.engine]+' · '+levelName(c)+' · '+(c.steps?c.steps+' 步':(c.tokens?'上限 '+c.tokens+' Token · ':'')+'温度 '+c.temp)+' · '+c.device.toUpperCase()+' · '+duration(m.seconds)+'完成'+(c.fallback?' · 已切换至 CPU':''));
- $('downloads').replaceChildren(...['mp3','wav','srt','json'].map(ext=>button(ext==='json'?'制作记录':ext.toUpperCase(),()=>download(d,ext),'border',ext==='mp3'?'download':'')));
+ txt('detail',names[c.engine]+' · '+(priorityNames[c.priority]?priorityNames[c.priority]+' · ':'')+levelName(c)+' · '+(c.steps?c.steps+' 步':(c.tokens?'上限 '+c.tokens+' Token · ':'')+'温度 '+c.temp)+' · '+c.device.toUpperCase()+' · '+duration(m.seconds)+'完成'+(c.fallback?' · 已切换至 CPU':''));
+ $('downloads').replaceChildren(...exts.map(ext=>button(ext==='json'?'制作记录':ext.toUpperCase(),()=>download(d,ext),'border',ext===playable(d)?'download':'')));
  $('sections').replaceChildren();
  const flag=d.parts.filter(p=>p.match<.88).length;
  $('details').open=!!flag||d.mode==='preview';
@@ -534,7 +603,9 @@ function formattedEvents(rows){
  const wrap=el('div','','logRows');
  rows.forEach(x=>{
   const line=el('div','','event');const t=el('time',x.time.slice(11));t.title='+'+duration(x.at);
-  line.append(t,el('div',timedMessage(x)));wrap.append(line)
+  const elapsed=el('small','+'+duration(x.at),'elapsedStamp');
+  elapsed.title='任务开始后经过的时间';
+  line.append(t,el('div',timedMessage(x)),elapsed);wrap.append(line)
  });return wrap
 }
 function showLive(state){
@@ -584,7 +655,7 @@ function showAnalysis(d,report,have){
  if(r){
   const ring=el('div','','percent');ring.style.setProperty('--s',r.score);ring.append(el('strong',r.score.toFixed(2)+'%'));
   const top=el('div','','sim'),word=el('div');
-  word.append(el('b','声线相似度 · 满分 100%'),el('p',r.compared+' · '+r.parts.length+' 段','hint'),el('p',r.created,'hint'));
+  word.append(el('b','声线相似度 · 满分 100%'),el('p',r.compared+' · '+r.parts.length+' 段'+(r.format?' · '+r.format.toUpperCase():''),'hint'),el('p',r.created,'hint'));
   top.append(ring,word);stats.append(top);
   const valid=r.parts.filter(x=>x.score!=null);
   const least=valid.reduce((a,b)=>a.score<=b.score?a:b);
@@ -609,7 +680,7 @@ function showAnalysis(d,report,have){
     const n=valid.filter(x=>x.score<90).length;
     if(!hw)return;
     const tries=options().takes;
-    if(!confirm('使用当前 '+names[engine]+' 设置，重试 '+n+' 个低于 90% 的段落，'+(tries?'每段最多 '+tries+' 次':'持续至逐段达标，可点「保留最佳」收尾')+'。会核对相同原声并使用新的随机种子，转写匹配度不降低且声线改善才会替换。另存新版，保留原作。'))return;
+    if(!confirm('使用当前 '+names[engine]+' 和相似度优先，重试 '+n+' 个低于 90% 的段落，'+(tries?'每段最多 '+tries+' 次':'持续至逐段达标，可点「保留最佳」收尾')+'。会核对相同原声并使用新的随机种子，转写匹配度不降低且声线改善才会替换。另存新版，保留原作。'))return;
     if(v&&clips[0]?.preset!==v)useVoice(v);
     if(v&&clips[0]?.preset!==v)return;
     $('dialog').close();page('studio');$('jobBox').scrollIntoView({block:'center'});
@@ -662,14 +733,14 @@ function showRows(){
   copy.append(label,el('small',[row.created,names[config.engine],levelName(config),config.steps?config.steps+' 步':'',row.duration?'音频 '+clock(row.duration):''].filter(Boolean).join('　')));
   const timing=(row.estimate?.untilTarget?'首轮预计 ':'预计 ')+(row.estimate?duration(row.estimate.seconds):'—')+'　'+(row.state==='running'?'已用 ':'实际 ')+duration(row.seconds)+(row.score!=null?'　'+scoreLabel(row.score,row.reached):row.voiceGoal?'　声线未评分':'');
   copy.append(el('small',timing));
-  const read=()=>call('read',{id:row.id,ext:'json'});
+  const read=async()=>{const d=await call('read',{id:row.id,ext:'json'});if(row.exports)d.exports=row.exports;return d};
   if(row.state==='done'&&row.available){
    ops.append(button('回听',async()=>{await loadMix(await read());$('result').scrollIntoView({block:'center'});await a.play()},'mint','listen'),button('复用文稿',async()=>{
     const d=await read();
     if($('text').value.trim()&&$('text').value.trim()!==d.text&&!confirm('用这版文稿和设置替换当前草稿？'))return;
     $('text').value=d.text;$('name').value=d.title;setOpts({...d.config,device:'auto'});
     const v=voices.find(v=>v.id===d.ref?.preset);if(v&&!clips.some(c=>c.file))useVoice(v);else if(!v&&clips[0]?.preset)clearFiles();save();await loadMix(d);window.scrollTo(0,0);toast('已恢复文稿和设置，合成前请核对声音素材')
-   }),button('相似度分析',()=>analyze(row)),button('MP3',()=>download(row,'mp3'),'text','download'))
+   }),button('相似度分析',()=>analyze(row)),button(playable(row).toUpperCase(),()=>download(row,playable(row)),'text','download'))
   }else if(row.state==='done'){copy.append(el('small','原文件不可用，请检查生成目录','errorText'))}
   ops.append(button('日志',()=>logFor(row.id),'border','file'));
   line.append(copy,ops);$('catalog').append(line)

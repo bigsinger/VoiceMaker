@@ -54,7 +54,7 @@ class ProjectTests(unittest.TestCase):
         data = json.loads(config.removeprefix("window.studioData=").removesuffix(";"))
         stock = {v["id"]: v for v in data["voices"]}
         studies = data["studies"]
-        self.assertEqual({s["name"] for s in studies}, {"石班瑜", "张艺", "叶清", "杨幂", "宝木中阳"})
+        self.assertEqual({s["name"] for s in studies}, {"石班瑜", "张艺", "叶清", "杨幂", "宝木中阳", "赵本山", "刘德华"})
         self.assertEqual(len({s["id"] for s in studies}), len(studies))
         self.assertEqual(len({s["practice"] for s in studies}), len(studies))
         for item in studies:
@@ -68,6 +68,23 @@ class ProjectTests(unittest.TestCase):
             with wave.open(str(ui / "voices" / (exercise["id"] + ".wav"))) as f:
                 self.assertEqual((f.getnchannels(), f.getsampwidth(), f.getframerate()), (1, 2, 24000))
                 self.assertAlmostEqual(f.getnframes() / f.getframerate(), exercise["dur"], places=2)
+
+    def test_scripts_and_voice_range(self):
+        ui = build.APP / "ui"
+        scripts = json.loads((ui / "library.js").read_text("utf-8-sig").strip()
+                             .removeprefix("window.scriptsLibrary=").removesuffix(";"))
+        self.assertEqual(len(scripts), len(set(t["title"] for t in scripts)))
+        self.assertGreaterEqual(len(scripts), 18)
+        poems = [s for s in scripts if s["genre"] == "十六行诗"]
+        self.assertGreaterEqual(len(poems), 2)
+        for s in poems:
+            self.assertEqual(len([line for line in s["body"].splitlines() if line.strip()]), 16)
+        self.assertTrue(any("乔布斯" in s["title"] and "转述" in s["by"] for s in scripts))
+        data = json.loads((ui / "profiles.js").read_text("utf-8-sig").strip()
+                          .removeprefix("window.studioData=").removesuffix(";"))
+        self.assertEqual(len(data["profiles"]), 5)
+        for age in ("儿童", "少年", "青年", "中年", "长者"):
+            self.assertEqual({v["sex"] for v in data["voices"] if v["age"] == age}, {"男", "女"})
 
     def test_portable_guides_in_memory(self):
         # Exercise the real writer with just the guides and referenced assets.

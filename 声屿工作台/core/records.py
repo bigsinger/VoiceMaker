@@ -3,6 +3,8 @@ from pathlib import Path
 from datetime import datetime
 import ctypes as ct,json,os,time,statistics,subprocess as sp,uuid,re,tempfile,shutil,hashlib
 import numpy as np
+import outputs
+from outputs import duration
 
 ROOT=Path(__file__).resolve().parents[1]
 LOCAL=ROOT/'本机数据'
@@ -87,13 +89,6 @@ def log(key):
  if f.exists():return get(f)
  d=find(key)
  return historic(get(d/'记录.json'),d)
-def duration(seconds):
- if seconds is None:return '—'
- n=max(0,float(seconds))
- if n<60:return f'{min(59.99,round(n,2)):g} 秒'
- whole=int(n)
- h,m,s=whole//3600,whole//60%60,whole%60
- return ' '.join(x for x in [f'{h} 小时' if h else '',f'{m} 分钟' if m else '',f'{s} 秒' if s else ''] if x)
 def textlog(row):
  est=row.get('estimate') or {}
  return '\n'.join([row['title']+' · '+row['id'],str(row.get('config',{}).get('engine',''))+' · '+row['state'],'生成目录　'+str(row.get('path','')),('首轮预计用时　' if est.get('untilTarget') else '预计用时　')+duration(est.get('seconds'))+'　实际用时　'+duration(row.get('seconds')),'']+
@@ -114,7 +109,8 @@ def history():
       r=get(f)
       if r['id']!=key:continue
       h=historic(r,f.parent);data[key]={k:v for k,v in h.items() if k not in ('events','metrics')}
-     data[key].update(available=(f.parent/'成品.wav').is_file(),state='done',path=str(f.parent))
+     exports=outputs.files(f.parent)
+     data[key].update(available=any(k in exports for k in ('mp3','wav','flac')),exports=exports,state='done',path=str(f.parent))
      sc=read_score(key)
      if sc:
       data[key]['score']=sc['score']
@@ -172,7 +168,7 @@ def refprint(file):
  return dict(vector=vec.tolist(),digest=key_digest(file))
 def similarity(v1,v2):return round(100*max(0.,min(1.,float(v1@v2))),2)
 def analyze(key,other=None):
- d=find(key);r=get(d/'记录.json');wav=d/'成品.wav'
+ d=find(key);r=get(d/'记录.json');wav=outputs.audio(d)
  orig=REFS/(key+'.json')
  if not other and not orig.exists():raise ValueError('未保存参考特征，请先选择原音频再分析')
  result=measure(r,wav,other or get(orig),bool(other),speaker())
@@ -188,6 +184,6 @@ def measure(r,wav,src,other,ex):
   if score is not None:scores.append(score)
   parts.append(dict(index=i+1,score=score,text=p['text'],at=p['start']))
  if not scores:raise ValueError('没有可分析的有效人声')
- result=dict(id=key,created=now(),score=round(float(np.mean(scores)),2),method='CAM++ · 逐段余弦相似度均值 × 100，负值按 0 计',parts=parts,
+ result=dict(id=key,created=now(),score=round(float(np.mean(scores)),2),format=wav.suffix[1:],method='CAM++ · 逐段余弦相似度均值 × 100，负值按 0 计',parts=parts,
              compared='本次选定的参考素材' if other else '生成时实际使用的参考片段',source=src['digest'],target=key_digest(wav))
  return result

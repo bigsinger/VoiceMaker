@@ -106,6 +106,28 @@ window.studioData={
    "url": "https://www.xiaoyuzhoufm.com/episode/6992f003a22480add64b8581",
    "span": "21:52.8–21:57.1",
    "note": "同一个词出现两次，听第二次之前的停顿和落音如何强调观点。"
+  },
+  {
+   "id": "study_zhaobenshan",
+   "practice": "practice_banter",
+   "name": "赵本山",
+   "sex": "男",
+   "style": "东北口语",
+   "source": "央视《艺术人生》民间赵本山",
+   "url": "https://tv.cctv.com/2010/04/28/VIDE1355648032335996.shtml",
+   "span": "07:20.9–07:28.0",
+   "note": "听他怎样用一次短停顿和重复的词，把第二次解释说得更有分量。"
+  },
+  {
+   "id": "study_liudehua",
+   "practice": "practice_cinema",
+   "name": "刘德华",
+   "sex": "男",
+   "style": "访谈自述",
+   "source": "央视《中国电影报道》刘德华接受新华社专访",
+   "url": "https://tv.cctv.com/2022/06/10/VIDEO5JJQKDeZqP0QVReHHrm220610.shtml",
+   "span": "00:39.2–00:46.6",
+   "note": "留意开头的轻声、句中思考的停顿以及最后几个字的落音。"
   }
  ],
  "voices": [
@@ -243,6 +265,114 @@ window.studioData={
    "style": "关键词强调",
    "dur": 5.18,
    "transcript": "我喜欢拍照，最打动我的，其实是拍照之前的那一秒。"
+  },
+  {
+   "id": "practice_banter",
+   "name": "乡间趣谈",
+   "sex": "男",
+   "age": "长者",
+   "style": "乡音笑谈",
+   "dur": 4.57,
+   "transcript": "我寻思这瓜得有多甜呐，切开一看，好家伙，还没熟呢。"
+  },
+  {
+   "id": "practice_cinema",
+   "name": "银幕对话",
+   "sex": "男",
+   "age": "中年",
+   "style": "平静自述",
+   "dur": 4.85,
+   "transcript": "以前我只想把戏演好，后来我才明白，还得学会听别人说话。"
+  },
+  {
+   "id": "wukong",
+   "name": "孙悟空",
+   "sex": "男",
+   "age": "青年",
+   "style": "利落机敏",
+   "dur": 4.37,
+   "transcript": "师父别急，等俺老孙上那山头，瞧瞧前面是什么地方。"
+  },
+  {
+   "id": "honghaier",
+   "name": "红孩儿",
+   "sex": "男",
+   "age": "儿童",
+   "style": "顽皮逗趣",
+   "dur": 4.83,
+   "transcript": "别看我个头小，我这把扇子一挥，连天上的云都得让路！"
+  },
+  {
+   "id": "redhood",
+   "name": "小红帽",
+   "sex": "女",
+   "age": "儿童",
+   "style": "天真问答",
+   "dur": 4.71,
+   "transcript": "外婆，我给您带了松软的面包，您猜猜，篮子里还有什么？"
+  },
+  {
+   "id": "zhuyingtai",
+   "name": "祝英台",
+   "sex": "女",
+   "age": "少年",
+   "style": "清亮对白",
+   "dur": 5.07,
+   "transcript": "梁兄，明日若是天晴，我们还去那座小桥上看书，好不好？"
+  },
+  {
+   "id": "zhugeliang",
+   "name": "诸葛亮",
+   "sex": "男",
+   "age": "中年",
+   "style": "沉着叙事",
+   "dur": 4.47,
+   "transcript": "江面上起了大雾，叫船上的人多备些草把，今夜便可出发。"
+  },
+  {
+   "id": "liqingzhao",
+   "name": "李清照",
+   "sex": "女",
+   "age": "中年",
+   "style": "含蓄抒情",
+   "dur": 4.61,
+   "transcript": "昨夜一场风雨，不知院子里那几枝海棠，今早还开着没有。"
+  },
+  {
+   "id": "shetaijun",
+   "name": "佘太君",
+   "sex": "女",
+   "age": "长者",
+   "style": "坚毅沉稳",
+   "dur": 5.03,
+   "transcript": "拿我的披风来，我要亲自去城楼上，看看守城的将士们。"
+  },
+  {
+   "id": "jiangziya",
+   "name": "姜子牙",
+   "sex": "男",
+   "age": "长者",
+   "style": "悠然哲谈",
+   "dur": 4.59,
+   "transcript": "这条河呀，我天天都来。今天钓不着鱼，明天也还能再来。"
+  },
+  {
+   "id": "wangwei",
+   "name": "王维",
+   "sex": "男",
+   "age": "青年",
+   "style": "清朗写景",
+   "dur": 4.55,
+   "transcript": "空山里刚下过一场雨，松枝上的水珠，一滴一滴落在石头上。"
+  },
+  {
+   "id": "zhaojun",
+   "name": "王昭君",
+   "sex": "女",
+   "age": "青年",
+   "style": "低声独白",
+   "dur": 4.01,
+   "transcript": "出了这道关，只有天上的月亮，还和家乡的一模一样。"
   },
   {
    "id": "moon",

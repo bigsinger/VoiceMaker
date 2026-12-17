@@ -1,4 +1,4 @@
-"""Candidate settings and WAV review. Internal indices start at 0, reports at 1."""
+"""Candidate settings and exported audio review. Internal indices start at 0, reports at 1."""
 TARGET = 90.0
 
 

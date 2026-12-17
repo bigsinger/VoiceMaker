@@ -8,6 +8,7 @@ os.environ['OMP_NUM_THREADS']='4'
 import numpy as np
 import records as recs
 import fidelity as goal
+import outputs
 ROOT=Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 W=Path('work')
@@ -111,23 +112,18 @@ def config(o,hw):
  if dev=='vulkan' and not hw['vram']:raise ValueError('未检测到独立 Vulkan 显卡，请切换为自动或 CPU')
  cap=profile['hLength' if e=='H' else 'length']
  model={'A':A[large],'B':B[0],'V':B[0],'C':C[large],'H':'higgs-audio-v3-tts-4b-q8_0.gguf'}[e]
- fidelity=choose(o,'fidelity',[True,False])
- requested=number(o,'takes',0,5,0,int)
- continuous=fidelity and not requested
- choices=requested or (1 if continuous else profile['takes'])
- if e=='V' and not o.get('ids') and not o.get('count'):
-  fidelity=continuous=False
-  if not requested:choices=1
+ prefs=outputs.settings(o,e,profile)
  ceiling=number(dict(tokens=o.get('tokens') or 0),'tokens',0,1024,0,int) or (420 if e=='H' else profile['tokens'])
  if ceiling<64:raise ValueError('生成步数上限至少为 64')
  tone=choose(o,'tone',['auto','natural','soft','bright','story','calm'])
  age=choose(o,'age',['auto','baby','child','teen','adult','senior'])
  voice=choose(o,'gender',['auto','m','f'])
  out=dict(engine=e,level=t,profile=profile['name'],device=dev,large=large,model=model,limit=cap,threads=min(hw['threads'],profile['threads']),refSec=profile['sec'],
-  tokens=ceiling if e in ('C','H') else None,fidelity=fidelity,
-  takes=choices,untilTarget=continuous,steps=number(o,'steps',4,128,96,int) if e not in ('C','H') else None,
+  tokens=ceiling if e in ('C','H') else None,**prefs,
+  steps=number(o,'steps',4,128,96,int) if e not in ('C','H') else None,
   temp=number(o,'temp',.3,1.3,.8),tone=tone,age=age,gender=voice,
   speed=number(o,'speed',0,1.5,0),pause=number(o,'pause',-1,2,-1),pitch=number(o,'pitch',-4,4,0),milk=number(o,'milk',0,3,0,int),seed=number(o,'seed',0,2147000000,0,int) or secrets.randbelow(2000000000)+1)
+ if out['priority']=='speed' and out['steps']:out['steps']=min(16,out['steps'])
  if out['speed'] and out['speed']<.65:raise ValueError('语速最小为 0.65')
  return out
 def segments(raw,limit):
@@ -397,7 +393,7 @@ class Job:
   if self.keep.is_set():return 'kept'
   if time.monotonic()-self.last_seen>180:return 'disconnected'
  def optimize(self,c,planned,parts,mix,candidate,store_clip):
-  # Each pass works only on segments that failed the most recent WAV review.
+  # Each pass works only on segments that failed the most recent audio review.
   rounds=1
   failure=False
   duration,report=mix()
@@ -467,17 +463,17 @@ class Job:
   if mode in ('redo','refine'):
    previous=recs.find(valid(o.get('previous')))
    saved=read(previous/'记录.json')
+   previous_audio=outputs.audio(previous)
    if text!=saved['text']:raise ValueError('文稿有改动，请重新生成全文')
    lines=[v['text'] for v in saved['parts']]
    if mode=='refine':
     orig=recs.REFS/(saved['id']+'.json')
     if not orig.is_file():raise ValueError('缺少生成时的原声特征，无法优化低分段')
     source=read(orig)
-    baseline=recs.measure(saved,previous/'成品.wav',source,False,recs.speaker())
+    baseline=recs.measure(saved,previous_audio,source,False,recs.speaker())
     planned=[i for i,p in enumerate(baseline['parts']) if p['score'] is not None and p['score']<goal.TARGET]
     if not planned:raise ValueError('所有可测段落都已达到 90%，无需优化')
-    c.update(fidelity=True,refSec=saved['config']['refSec'],untilTarget=not o.get('takes'))
-    if c['untilTarget']:c['takes']=1
+    c.update(refSec=saved['config']['refSec'])
    else:planned=[number(o,'index',0,len(lines)-1,0,int)]
    if any(len(lines[i])>c['limit']+1 for i in planned):raise ValueError('这段超过当前档位的长度，请切换回原档位或选择更高档')
   else:
@@ -488,6 +484,8 @@ class Job:
   result=self.tmp/'result';result.mkdir()
   est=recs.estimate(c,[lines[i] for i in planned],len(o.get('ids') or []))
   self.rc.update(title=title,estimate=est,config=c)
+  formats=outputs.FORMATS[c['format']]
+  self.write(outputs.PRIORITIES[c['priority']]+' · '+' + '.join(k.upper() for k in formats)+(' · SRT 字幕' if c['subtitles'] else ' · 无字幕'))
   prefix='首轮预计' if c['untilTarget'] else '预计'
   self.write(f"{prefix} {recs.duration(est['seconds'])}（{recs.duration(est['low'])} – {recs.duration(est['high'])}） · {c['engine']} · {c['device'].upper()} · {c['profile']} · {est['segments']} 段 · {est['calls']} 次推理")
   self.write(c['model']+' · '+(str(c['steps'])+' 步' if c['steps'] else '生成上限 '+str(c['tokens'])+' Token · 温度 '+str(c['temp'])))
@@ -507,9 +505,9 @@ class Job:
     self.extractor=recs.speaker()
    except Exception:self.write('本次无法加载声线分析，使用台词匹配度择优')
    if self.extractor:
-    if not sty['soften'] and not sty['semitones'] and VOICES.get(ref['preset'],{}).get('age')!='历史':
+    if c['priority']=='similarity' and not sty['soften'] and not sty['semitones'] and VOICES.get(ref['preset'],{}).get('age')!='历史':
      self.spectrum=self.spectra(self.decode((self.tmp/'ref.wav').read_bytes()))
-    self.write('原声优先 · 逐段复核声线，目标 90% · '+('持续重试低分段，可点保留最佳结束' if c['untilTarget'] else '每段最多 %d 次'%c['takes']))
+    self.write(outputs.PRIORITIES[c['priority']]+' · 逐段复核声线 · '+('持续重试低分段，可点保留最佳结束' if c['untilTarget'] else '每段最多 %d 次'%c['takes']))
   if c['fidelity'] and ref['used']:
    self.write('实际语速 %.2f × · 音高变化 %+.2f 半音 · 参考 %.2f 秒'%(sty['pace'],sty['semitones'],ref['seconds']))
   if mode=='refine':
@@ -535,11 +533,20 @@ class Job:
    chosen=attempts[win]
    self.clip(i).write_bytes(self.ff(y,['-c:a','pcm_s24le','-f','s24le','pipe:1']))
    return dict(text=lines[i],length=len(y),heard=chosen['heard'],match=chosen['match'],quality=chosen['quality'],seed=chosen['seed'],engine=c['engine'],options=attempts,selected=win+1,gap=sty['gap'])
+  # Decode once before slicing. Seeking separately can misalign MP3 frames.
+  previous_pcm=self.tmp/'previous.raw'
+  def original(i):
+   if not previous_pcm.exists():
+    self.run([FF,'-v','error','-nostdin','-i',str(previous_audio),'-ar',str(S),'-ac','1','-f','s24le',str(previous_pcm)],timeout=500)
+   old=saved['parts'][i]
+   with previous_pcm.open('rb') as stream:
+    stream.seek(old['sample']*3)
+    buf=stream.read(old['length']*3)
+   if len(buf)!=old['length']*3:raise ValueError('旧版分段长度不匹配')
+   return buf
   def reuse(i,f):
    old=saved['parts'][i]
-   data=previous/'成品.wav'
-   self.run([FF,'-v','error','-y','-ss',str(old['sample']/S),'-i',str(data),'-t',str(old['length']/S),'-f','s24le',str(f)])
-   if f.stat().st_size!=old['length']*3:raise ValueError('旧版分段长度不匹配')
+   f.write_bytes(original(i))
    parts.append(dict(old))
   for i,line in enumerate(lines):
    f=self.clip(i)
@@ -549,7 +556,7 @@ class Job:
    if mode=='refine' and self.spectrum:
     old=saved['parts'][i]
     if not old.get('balanced') and not any(t.get('eq') for t in old.get('options',[])):
-     buf=self.run([FF,'-v','error','-ss',str(old['sample']/S),'-i',str(previous/'成品.wav'),'-t',str(old['length']/S),'-f','f32le','pipe:1'])
+     buf=self.run([FF,'-v','error','-f','s24le','-ar',str(S),'-ac','1','-i','pipe:0','-f','f32le','pipe:1'],original(i))
      y0,sc,colour=self.balance(np.frombuffer(buf,dtype='<f4'))
      if colour!='原始' and sc>baseline['parts'][i]['score']+.15:
       prior=(y0,sc,colour)
@@ -579,15 +586,16 @@ class Job:
    self.write('第 %d 段 · 采用候选 %d'%(i+1,win+1)+(' · 声线 %.2f%%'%chosen['voice'] if chosen['voice'] is not None else ''))
    del takes
    parts.append(store_clip(i,y,attempts,win))
-  def stamp(n):
-   ms=round(n*1000/S)
-   return '%02d:%02d:%02d,%03d'%(ms//3600000,ms//60000%60,ms//1000%60,ms%1000)
   raw=self.tmp/'mix.raw'
   inputs=[FF,'-v','error','-f','s24le','-ar','24000','-ac','1','-i',str(raw)]
   phases=[p['sample']%12 for p in saved['parts']] if previous else []
+  def encode(ext):
+   target=self.tmp/('out.'+ext)
+   tags=['-metadata','artist=AI narration - Shengyu','-metadata','title='+title+' (AI)']
+   self.run(inputs+outputs.encoder(ext,c['bitrate'])+tags+[str(target)],timeout=500)
+   target.replace(result/outputs.FILES[ext])
   def mix():
-   self.progress('合并片段并写入字幕',92)
-   subs=[]
+   self.progress('合并片段 · '+formats[0].upper(),92)
    with raw.open('wb') as stream:
     stream.write(bytes(3*3600))
     for i,row in enumerate(parts):
@@ -600,30 +608,29 @@ class Job:
      with f.open('rb') as source:shutil.copyfileobj(source,stream)
      b=stream.tell()//3
      row.update(sample=a,start=round(a/S,4),end=round(b/S,4))
-     subs.append('%d\n%s --> %s\n%s\n'%(i+1,stamp(a),stamp(b),row['text']))
      stream.write(bytes(3*round((row['gap'] if i<len(parts)-1 else .38)*S)))
     duration=stream.tell()/3/S
-   (result/'字幕.srt').write_text('\n'.join(subs),encoding='utf-8-sig')
-   # Keep job-local PCM until final review so an inferior take can be rolled back.
-   self.run(inputs+['-c:a','pcm_s24le',str(self.tmp/'out.wav')],timeout=500)
-   (self.tmp/'out.wav').replace(result/'成品.wav')
+   encode(formats[0])
    if self.extractor is None:return duration,None
-   self.progress('逐段复核成品 WAV',94)
+   self.progress('逐段复核成品 '+formats[0].upper(),94)
    try:
-    report=recs.measure(dict(id=self.id,parts=parts),result/'成品.wav',self.voiceprint,False,self.extractor)
+    report=recs.measure(dict(id=self.id,parts=parts),outputs.audio(result),self.voiceprint,False,self.extractor)
     return duration,report
    except (ValueError,OSError,RuntimeError,sp.SubprocessError):
     self.write('声线复核不可用，请检查参考素材、分析模型与生成音频')
     return duration,None
 
   duration,report,outcome=self.optimize(c,planned,parts,mix,candidate,store_clip)
-  self.progress('导出 MP3',96)
-  self.run(inputs+['-c:a','libmp3lame','-b:a','128k','-metadata','artist=AI narration - Shengyu','-metadata','title='+title+' (AI)',str(self.tmp/'out.mp3')],timeout=500)
-  (self.tmp/'out.mp3').replace(result/'成品.mp3')
+  for ext in formats[1:]:
+   self.progress('导出 '+ext.upper(),96)
+   encode(ext)
+  if c['subtitles']:
+   self.progress('按最终分段写入 SRT 字幕',97)
+   (result/'字幕.srt').write_text(outputs.subtitles(parts,S),encoding='utf-8-sig')
   met=dict(seconds=round(time.monotonic()-self.start,2),engineSec=round(self.engine_time,2),callCount=self.calls,ram=self.status['ram'],gpu=self.status['gpu'],calls=self.perfs)
   d=dict(id=self.id,title=title,mode=mode,text=text,config=c,style=sty,parts=parts,ref=ref,hardware=hw,metrics=met,created=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),duration=round(duration,3),ai=True,previous=o.get('previous') if previous else None)
   self.progress('写入生成目录',98)
-  d.update(estimate=est,hasRef=bool(self.voiceprint),version='1.2')
+  d.update(exports=outputs.files(result)+['json'],estimate=est,hasRef=bool(self.voiceprint),version='1.2')
   if outcome:d['voiceGoal']=outcome
   if report:d['voiceScore']=report['score']
   if mode=='refine':

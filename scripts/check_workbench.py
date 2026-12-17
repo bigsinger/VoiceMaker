@@ -98,18 +98,33 @@ class Session:
         record = status["result"]
         require(record["duration"] > .5 and record["parts"], "生成了空音频")
         require(all(p["heard"] for p in record["parts"]), "转写为空")
-        for ext, name in (("wav", "成品.wav"), ("mp3", "成品.mp3"), ("srt", "字幕.srt"), ("json", "记录.json")):
+        fmt = config.get("format", "mp3")
+        expected = {"wav", "mp3"} if fmt == "both" else {fmt}
+        expected.add("json")
+        if config.get("subtitles"):
+            expected.add("srt")
+        require(set(record["exports"]) == expected, "导出列表与设置不符")
+        for ext, name in (("wav", "成品.wav"), ("mp3", "成品.mp3"), ("flac", "成品.flac"),
+                          ("srt", "字幕.srt"), ("json", "记录.json")):
+            if ext not in expected:
+                require(not (Path(status["path"]) / name).exists(), "不应导出 " + name)
+                self.call("/read", dict(**job, ext=ext), expected=400)
+                continue
             data = self.call("/read", dict(**job, ext=ext), raw=True)
             path = Path(status["path"]) / name
             require(path.is_relative_to(self.app.parent) and len(data) > 10 and data == path.read_bytes(), name)
             if ext == "wav":
                 require(data.startswith(b"RIFF") and b"WAVE" in data[:16], "WAV 头部错误")
+            if ext == "flac":
+                require(data.startswith(b"fLaC"), "FLAC 头部错误")
+            if ext == "mp3":
+                require(data.startswith(b"ID3"), "MP3 头部错误")
             if ext == "srt":
                 require(record["parts"][0]["text"] in data.decode("utf-8-sig"), "字幕不匹配")
         require(self.call("/log", job)["state"] == "done", "任务日志状态错误")
         require(any(r["id"] == job["id"] and r["available"] for r in self.call("/history", {})),
                 "历史中未找到成品")
-        if config["ids"]:
+        if config["ids"] and record["config"]["fidelity"]:
             report = self.call("/analysis", job)
             require(report["hasRef"] and report["report"] is not None, "声线分析不完整")
         print(record["config"]["model"], record["config"]["device"], record["duration"],
@@ -159,10 +174,12 @@ def exercise(s, cases):
     for key in cases:
         cfg = dict(baseline, engine=key[0], level=CASES[key], title="自检 " + key)
         print("测试", key, flush=True)
+        if key == "C":
+            cfg.update(format="flac", priority="original")
         if key == "V0":
-            cfg.update(ids=[], gender="f")
+            cfg.update(ids=[], gender="f", format="wav")
         if key == "B":
-            cfg.update(text=TEXT + "\n\n晚安，愿你有个好梦。", ids=[s.call("/upload", demo)["id"]])
+            cfg.update(format="both", subtitles=True, text=TEXT + "\n\n晚安，愿你有个好梦。", ids=[s.call("/upload", demo)["id"]])
         try:
             estimate = s.call("/estimate", cfg)
             require(estimate["seconds"] > 0, "预计用时异常")
@@ -179,9 +196,14 @@ def exercise(s, cases):
                         hashlib.sha256(original.read_bytes()).digest() == digest, "重做修改了原件或未选段")
                 require(not record["config"]["untilTarget"], "候选上限未生效")
                 test = s.generate(unlimited, keep_after=2)
+                fast = s.generate(dict(unlimited, priority="speed", previous=test["id"], mode="redo",
+                                       index=0, format="flac", subtitles=True))
+                require(fast["config"]["steps"] <= 16 and fast["metrics"]["callCount"] == 1,
+                        "速度优先未按单候选运行")
+                require(s.call("/similarity", {"id": fast["id"]})["format"] == "flac", "FLAC 分析失败")
                 goal = test["voiceGoal"]
                 proof = s.call("/similarity", {"id": test["id"]})
-                require(test["voiceScore"] == proof["score"], "WAV 复测与最终记录不符")
+                require(test["voiceScore"] == proof["score"], "复测与最终记录不符")
                 passed = all(p["score"] is not None and p["score"] >= 90 for p in proof["parts"])
                 require(goal["reached"] == passed, "达标状态错误")
                 require((passed or goal["rounds"] >= 2) and goal["reason"] in ("reached", "kept"),

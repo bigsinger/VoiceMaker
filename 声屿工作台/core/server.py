@@ -13,6 +13,7 @@ session=set()
 closed=False
 def active():return job and job.status['state']=='running'
 import records as recs
+import outputs
 def check_sources(ids):
  available=e.VOICES.keys()|session
  if any(key in e.STUDIES for key in ids):available.update(e.study_durations())
@@ -102,7 +103,7 @@ class API(BaseHTTPRequestHandler):
     session.add(key)
     return self.send({'id':key})
    obj=json.loads(self.rfile.read(n) or '{}')
-   if self.path=='/system':return self.send(dict(**info(),**recs.output_info(),studies=e.study_durations(),busy=job.id if active() else None))
+   if self.path=='/system':return self.send(dict(**info(),**recs.output_info(),studies=e.study_durations(),formats=list(outputs.FORMATS),busy=job.id if active() else None))
    if self.path=='/study':
     key=obj['key']
     if key not in e.study_durations():raise ValueError('请先导入学习样音')
@@ -124,8 +125,9 @@ class API(BaseHTTPRequestHandler):
      return self.send(similarity(obj))
    if self.path=='/read':
     d=recs.find(valid(obj['id']))
-    name={'mp3':'成品.mp3','wav':'成品.wav','srt':'字幕.srt','json':'记录.json'}[obj['ext']]
-    return self.send((d/name).read_bytes(),{'mp3':'audio/mpeg','wav':'audio/wav','srt':'text/plain','json':'application/json'}[obj['ext']])
+    ext=obj['ext']
+    if ext not in outputs.FILES or not (d/outputs.FILES[ext]).is_file():raise ValueError('该作品没有相应的导出文件')
+    return self.send((d/outputs.FILES[ext]).read_bytes(),outputs.MIME[ext])
    if self.path=='/folder':
     folder=recs.find(valid(obj['id'])) if obj.get('id') else recs.folder()
     if not folder.is_dir():raise ValueError('无法访问此目录')

@@ -24,7 +24,7 @@ GUIDES = {"教程/" + name: name for name in (
     "从一段人声到一期播客.md", "声音与文稿来源.md", "技术与组件.md", "设计原型.html",
 )}
 REQUIRED = ROOT_FILES | {
-    "core/start.py", "core/server.py", "core/engine.py", "core/records.py", "core/fidelity.py",
+    "core/start.py", "core/server.py", "core/engine.py", "core/records.py", "core/fidelity.py", "core/outputs.py",
     "ui/studio.js", "ui/theme.css", "ui/demo.wav", "ui/guide.js", "ui/coast.svg",
     "ui/profiles.js", "ui/library.js", "教程/声音与文稿来源.md",
     "runtime/python.exe", "runtime/pythonw.exe", "runtime/python311.dll",
