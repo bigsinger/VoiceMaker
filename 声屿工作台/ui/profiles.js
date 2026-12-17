@@ -132,6 +132,90 @@ window.studioData={
  ],
  "voices": [
   {
+   "id": "xy86_bajie",
+   "name": "猪八戒",
+   "sex": "男",
+   "age": "中年",
+   "style": "浑厚诙谐",
+   "dur": 4.55,
+   "transcript": "师父，呃，观音菩萨还给我起了个法名，叫做猪悟能。",
+   "series": "86版西游记",
+   "source": "第7集 · 计收猪八戒",
+   "sourceUrl": "https://tv.cctv.com/2014/07/16/VIDE1405492031449452.shtml",
+   "span": "42:38.95–42:43.50",
+   "aliases": "猪悟能 天蓬元帅"
+  },
+  {
+   "id": "xy86_tangseng",
+   "name": "唐僧",
+   "sex": "男",
+   "age": "中年",
+   "style": "温和持重",
+   "dur": 5.57,
+   "transcript": "我再送你一个别名，叫八戒，如何？",
+   "series": "86版西游记",
+   "source": "第7集 · 计收猪八戒",
+   "sourceUrl": "https://tv.cctv.com/2014/07/16/VIDE1405492031449452.shtml",
+   "span": "42:54.34–42:59.91",
+   "aliases": "唐三藏 玄奘"
+  },
+  {
+   "id": "xy86_rulai",
+   "name": "如来",
+   "sex": "男",
+   "age": "长者",
+   "style": "低沉从容",
+   "dur": 5.6,
+   "transcript": "别高兴得太早了，你还没有飞出我的手掌心呢。",
+   "series": "86版西游记",
+   "source": "第4集 · 困囚五行山",
+   "sourceUrl": "https://tv.cctv.com/2014/07/16/VIDE1405491667938767.shtml",
+   "span": "04:55.18–05:00.78",
+   "aliases": "如来佛祖 佛祖"
+  },
+  {
+   "id": "xy86_wukong",
+   "name": "孙悟空",
+   "sex": "男",
+   "age": "青年",
+   "style": "清亮机敏",
+   "dur": 6.0,
+   "transcript": "他跟弟子一样，受观音菩萨教诲，愿保师父西天取经的。",
+   "series": "86版西游记",
+   "source": "第7集 · 计收猪八戒",
+   "sourceUrl": "https://tv.cctv.com/2014/07/16/VIDE1405492031449452.shtml",
+   "span": "42:11.58–42:17.58",
+   "aliases": "孙大圣 齐天大圣 孙行者 美猴王"
+  },
+  {
+   "id": "xy86_honghaier",
+   "name": "红孩儿",
+   "sex": "男",
+   "age": "儿童",
+   "style": "清脆急切",
+   "dur": 3.49,
+   "transcript": "胡说！谁和你有什么亲？谁是你的贤侄？",
+   "series": "86版西游记",
+   "source": "第14集 · 大战红孩儿",
+   "sourceUrl": "https://tv.cctv.com/2014/07/21/VIDE1405907479302361.shtml",
+   "span": "16:52.93–16:56.42",
+   "aliases": "圣婴大王"
+  },
+  {
+   "id": "xy86_nezha",
+   "name": "哪吒",
+   "sex": "男",
+   "age": "儿童",
+   "style": "明亮果断",
+   "dur": 5.84,
+   "transcript": "我是托塔李天王三太子哪吒，奉命前来捉你！",
+   "series": "86版西游记",
+   "source": "第3集 · 大圣闹天宫",
+   "sourceUrl": "https://tv.cctv.com/2014/07/16/VIDE1405490595904580.shtml",
+   "span": "03:33.04–03:38.88",
+   "aliases": "三太子"
+  },
+  {
    "id": "demo",
    "name": "海边清晨",
    "sex": "女",
@@ -141,15 +225,6 @@ window.studioData={
    "transcript": "清晨，海面上升起一层薄雾，沿着小路往前走，就能听见海浪轻轻拍打着礁石。"
   },
   {
-   "id": "nezha",
-   "name": "哪吒",
-   "sex": "男",
-   "age": "儿童",
-   "style": "活泼明亮",
-   "dur": 5.56,
-   "transcript": "你看，风把我的红绸带吹得好高！咱们一起跑到海边，看看谁先到。"
-  },
-  {
    "id": "alice",
    "name": "爱丽丝",
    "sex": "女",
@@ -157,60 +232,6 @@ window.studioData={
    "style": "轻快好奇",
    "dur": 5.02,
    "transcript": "那只小兔子怎么还戴着一块怀表呀？我得跟过去，看个明白。"
-  },
-  {
-   "id": "runtu",
-   "name": "少年闰土",
-   "sex": "男",
-   "age": "少年",
-   "style": "率真闲谈",
-   "dur": 4.38,
-   "transcript": "今晚你跟我来，等月亮爬上瓜棚，我就带你去海边捡贝壳。"
-  },
-  {
-   "id": "daiyu",
-   "name": "林黛玉",
-   "sex": "女",
-   "age": "青年",
-   "style": "轻声叙事",
-   "dur": 4.26,
-   "transcript": "窗外的竹叶轻轻一响，我还以为是你，踏着落花回来了。"
-  },
-  {
-   "id": "libai",
-   "name": "李白",
-   "sex": "男",
-   "age": "青年",
-   "style": "潇洒诗吟",
-   "dur": 4.88,
-   "transcript": "天色尚早，何不乘一叶小舟，顺着这江水，去看一看两岸的青山。"
-  },
-  {
-   "id": "mulan",
-   "name": "花木兰",
-   "sex": "女",
-   "age": "中年",
-   "style": "从容讲述",
-   "dur": 5.4,
-   "transcript": "城门已经开了，走过前面那座石桥，就是我离开了十几年的家。"
-  },
-  {
-   "id": "sushi",
-   "name": "苏轼",
-   "sex": "男",
-   "age": "中年",
-   "style": "舒展温和",
-   "dur": 5.36,
-   "transcript": "雨停了，山脚下的茶铺也该开门了。我们慢慢地走，不必赶路。"
-  },
-  {
-   "id": "granny",
-   "name": "刘姥姥",
-   "sex": "女",
-   "age": "长者",
-   "style": "亲切家常",
-   "dur": 4.96,
-   "transcript": "来，孩子，坐到奶奶身边来。趁着这碗粥还热乎，先吃上两口。"
   },
   {
    "id": "fisher",
@@ -285,24 +306,6 @@ window.studioData={
    "transcript": "以前我只想把戏演好，后来我才明白，还得学会听别人说话。"
   },
   {
-   "id": "wukong",
-   "name": "孙悟空",
-   "sex": "男",
-   "age": "青年",
-   "style": "利落机敏",
-   "dur": 4.37,
-   "transcript": "师父别急，等俺老孙上那山头，瞧瞧前面是什么地方。"
-  },
-  {
-   "id": "honghaier",
-   "name": "红孩儿",
-   "sex": "男",
-   "age": "儿童",
-   "style": "顽皮逗趣",
-   "dur": 4.83,
-   "transcript": "别看我个头小，我这把扇子一挥，连天上的云都得让路！"
-  },
-  {
    "id": "redhood",
    "name": "小红帽",
    "sex": "女",
@@ -310,69 +313,6 @@ window.studioData={
    "style": "天真问答",
    "dur": 4.71,
    "transcript": "外婆，我给您带了松软的面包，您猜猜，篮子里还有什么？"
-  },
-  {
-   "id": "zhuyingtai",
-   "name": "祝英台",
-   "sex": "女",
-   "age": "少年",
-   "style": "清亮对白",
-   "dur": 5.07,
-   "transcript": "梁兄，明日若是天晴，我们还去那座小桥上看书，好不好？"
-  },
-  {
-   "id": "zhugeliang",
-   "name": "诸葛亮",
-   "sex": "男",
-   "age": "中年",
-   "style": "沉着叙事",
-   "dur": 4.47,
-   "transcript": "江面上起了大雾，叫船上的人多备些草把，今夜便可出发。"
-  },
-  {
-   "id": "liqingzhao",
-   "name": "李清照",
-   "sex": "女",
-   "age": "中年",
-   "style": "含蓄抒情",
-   "dur": 4.61,
-   "transcript": "昨夜一场风雨，不知院子里那几枝海棠，今早还开着没有。"
-  },
-  {
-   "id": "shetaijun",
-   "name": "佘太君",
-   "sex": "女",
-   "age": "长者",
-   "style": "坚毅沉稳",
-   "dur": 5.03,
-   "transcript": "拿我的披风来，我要亲自去城楼上，看看守城的将士们。"
-  },
-  {
-   "id": "jiangziya",
-   "name": "姜子牙",
-   "sex": "男",
-   "age": "长者",
-   "style": "悠然哲谈",
-   "dur": 4.59,
-   "transcript": "这条河呀，我天天都来。今天钓不着鱼，明天也还能再来。"
-  },
-  {
-   "id": "wangwei",
-   "name": "王维",
-   "sex": "男",
-   "age": "青年",
-   "style": "清朗写景",
-   "dur": 4.55,
-   "transcript": "空山里刚下过一场雨，松枝上的水珠，一滴一滴落在石头上。"
-  },
-  {
-   "id": "zhaojun",
-   "name": "王昭君",
-   "sex": "女",
-   "age": "青年",
-   "style": "低声独白",
-   "dur": 4.01,
-   "transcript": "出了这道关，只有天上的月亮，还和家乡的一模一样。"
   },
   {
    "id": "moon",

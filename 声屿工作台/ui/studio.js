@@ -225,12 +225,15 @@ function voiceSource(v){
  if(v.url)return call('study',{key:v.id},'blob');
  return v.id==='demo'?'ui/demo.wav':'ui/voices/'+v.id+'.wav'
 }
+function voiceKind(v){
+ return v.series||(v.url?'学习样音':v.age==='历史'?'历史录音':'AI 示例')
+}
 function useVoice(v){
  if(busy)return;
  if(v.url&&!v.dur)return studyInfo(v);
  if(clips.some(c=>c.file)&&!confirm('使用示例声音会替换当前已选素材，磁盘文件将保留。继续吗？'))return;
  clearFiles();
- clips=[{id:v.id,preset:v,name:v.name+' · '+v.style+' · '+(v.url?'学习样音':v.age==='历史'?'历史录音':'AI 示例')}];drawClips();
+ clips=[{id:v.id,preset:v,name:v.name+' · '+v.style+' · '+voiceKind(v)}];drawClips();
  if($('dialog').open)$('dialog').close()
 }
 let demoAudio=null,demoToggle=null;
@@ -288,16 +291,15 @@ function lookup(hint){
 function voiceLibrary(initial='全部',query=''){
  a.pause();stopRef();
  const filters=el('div','','line shelfTabs'),list=el('div','','voiceList');
- const search=lookup('搜索人物、年龄或声音风格');search.value=query;
+ const search=lookup('搜索人物、剧名、集名或声音风格');search.value=query;
  const count=el('small','','matchCount');let category=initial;
  function draw(){
   haltDemo();list.replaceChildren();countVoices();
   for(const b of filters.children)b.setAttribute('aria-pressed',category===b.textContent);
   const q=search.value.trim().toLowerCase();
   for(const v of category==='学习样音'?studies:[...studies.filter(v=>v.dur||q),...stock]){
-   if(q&&![v.name,v.style,v.age,v.sex+'声',v.source].some(t=>t?.toLowerCase().includes(q)))continue;
-   const archive=v.age==='历史';
-   if(!['全部',v.sex+'声',v.age,v.url?'学习样音':archive?'历史录音':'AI 角色'].includes(category))continue;
+   if(q&&![v.name,v.aliases,v.style,v.age,v.sex+'声',v.source,voiceKind(v)].some(t=>t?.toLowerCase().includes(q)))continue;
+   if(!['全部',v.sex+'声',v.age,voiceKind(v)].includes(category))continue;
    const row=el('div','','voiceRow'),copy=el('div','','voiceCopy'),playing=button('',async()=>{
     const same=demoToggle===playing;haltDemo();if(same)return;
     demoToggle=playing;const player=demoAudio=new Audio();player.onended=haltDemo;
@@ -311,7 +313,14 @@ function voiceLibrary(initial='全部',query=''){
    const detail=()=>studyInfo(v,()=>voiceLibrary(category,search.value));
    copy.append(el('b',v.name));
    if(v.url)copy.append(button('出处与练习',detail,'studySource'));
-   copy.append(el('small',(v.url?'学习样音':archive?'历史录音':v.age+v.sex+'声')+' · '+v.style+' · '+(v.dur?duration(v.dur):'待导入')));
+   if(v.series){
+    const link=el('a',v.source+' ↗','studySource');
+    link.href=v.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';
+    link.title='央视网 · '+v.span;copy.append(link,el('span',v.span,'episodeTime'))
+   }
+   const label=v.series?(category===v.series?'原剧对白':v.series+' · 原剧对白'):voiceKind(v);
+   const style=(!v.series&&!v.url&&v.age!=='历史'?v.age+v.sex+'声 · ':'')+v.style;
+   copy.append(el('small',label+' · '+style+' · '+(v.dur?duration(v.dur):'待导入')));
    if(!v.dur){row.append(avatar(v),copy,button('导入',detail,'border'));list.append(row);continue}
    const chosen=clips[0]?.preset===v;
    const select=button(chosen?'已选':'使用',()=>useVoice(v),chosen?'mint':'border');
@@ -322,9 +331,9 @@ function voiceLibrary(initial='全部',query=''){
   list.scrollTop=0
  }
  const top=el('div','','searchLine');top.append(search,count);search.oninput=draw;
- for(const name of ['全部','学习样音','女声','男声','儿童','少年','青年','中年','长者','历史录音'])filters.append(button(name,()=>{category=name;draw()}));
+ for(const name of ['全部','86版西游记','学习样音','女声','男声','儿童','青年','中年','长者','AI 示例','历史录音'])filters.append(button(name,()=>{category=name;draw()}));
  draw();$('dialog').classList.add('shelf');
- pop('示例声音库',top,filters,list,el('p','「学习样音」含节目出处、时间点与原创 AI 练习。角色声音由 AI 创作，历史录音保留底噪。请勿将合成语音当作本人原话。','hint'))
+ pop('示例声音库',top,filters,list,el('p','点击集名可在央视网核对原剧。合成作品请标明 AI 生成，商用前请确认授权。','hint'))
 }
 function scriptLibrary(initial){
  const shelf=el('div','','scriptShelf'),list=el('div','','scriptList'),preview=el('div','','scriptPreview');
@@ -363,7 +372,7 @@ for(const [label,key] of [['十六行诗','春江花月夜'],['乔布斯家书',
 }
 $('quickScripts').append(button('全部 '+scriptSamples.length+' 篇 ›',()=>scriptLibrary(),'text right'));
 on('demo',voiceLibrary);
-for(const key of ['demo','libai','alice']){const v=voices.find(x=>x.id===key);const b=button(v.name,()=>useVoice(v),'quick'); b.prepend(avatar(v));b.title=v.style+' · 选作参考声音';$('quickVoices').append(b)}
+for(const v of stock.slice(0,3)){const b=button(v.name,()=>useVoice(v),'quick'); b.prepend(avatar(v));b.title=v.style+' · 选作参考声音';$('quickVoices').append(b)}
 const total=button('全部 '+stock.length+' 种 ›',()=>voiceLibrary(),'text right');total.id='voiceTotal';$('quickVoices').append(total);
 for(const ev of ['dragover','dragleave','drop'])$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.toggle('drag',ev==='dragover');if(ev==='drop'&&!busy)files(e.dataTransfer.files)});
 document.addEventListener('paste',e=>{if(e.clipboardData?.files.length&&!busy&&!$('dialog').open)files(e.clipboardData.files)});

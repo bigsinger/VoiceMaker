@@ -103,6 +103,8 @@ footer{padding:17px 1px 22px;justify-content:space-between;color:#627b7a;font-si
 .voiceRow .border{font-weight:600;font-size:13px;color:var(--teal);padding:6px 15px}
 .voiceCopy{flex:1;min-width:0}.voiceCopy b{font-size:15px}.voiceCopy small{display:block}
 .shelfTabs{flex-wrap:wrap}
+a.studySource{display:inline-block;white-space:nowrap}
+.episodeTime{display:inline-block;margin-left:8px;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
 .studySource{margin-left:8px;padding:2px 5px;font-size:12px;background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:3px}
 .studyNote{margin:16px 0;line-height:1.7}
 .studyPanel{background:var(--faint);border-radius:14px;padding:16px;margin-bottom:14px}
@@ -140,7 +142,9 @@ footer{padding:17px 1px 22px;justify-content:space-between;color:#627b7a;font-si
  .script .text{padding:4px}.script .heading button svg{display:none}
 }
 @media(max-width:405px){
- #quickVoices .quick:nth-child(3){display:none}
+ #quickVoices .avatar{display:none}
+ .quick{padding:5px 8px}
+ a.studySource{margin-left:0;padding-left:0;display:block}
  #takesLabel{font-size:0;gap:0}#voiceTarget #takes{width:108px}
  #strategy{font-size:12px}.voiceRow .avatar{display:none}.shelfTabs button{padding:5px 8px}
  #dialog .heading{gap:3px}.scriptFoot .primary{padding:6px 10px}
@@ -220,7 +224,12 @@ footer{padding:17px 1px 22px;justify-content:space-between;color:#627b7a;font-si
 .shelfSearch{width:100%;background:#f7faf9;color:var(--ink);padding:10px 12px;margin-bottom:13px}
 .searchLine{margin-bottom:12px}.searchLine input{flex:1;margin:0;min-width:0}
 .matchCount{min-width:46px;text-align:center}
-.shelfTabs{gap:5px}.shelfTabs button{font-size:12.5px;padding:5px 11px}
+.shelfTabs{gap:4px}.shelfTabs button{font-size:12.5px;padding:5px 9px}
+@media(max-width:650px){
+ .episodeTime{display:block;margin-left:0;line-height:1.5}
+ .voiceCopy small{text-wrap:balance}
+ .shelfTabs button{padding:5px 7px}
+}
 #settings .actions:has(#make:not([hidden])) #saveHint{display:block;margin-top:6px;font-size:12px}
 #settings .actions{padding:3px 0 0}
 #settings #destination{order:0;margin:10px 0 0}

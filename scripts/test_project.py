@@ -83,8 +83,32 @@ class ProjectTests(unittest.TestCase):
         data = json.loads((ui / "profiles.js").read_text("utf-8-sig").strip()
                           .removeprefix("window.studioData=").removesuffix(";"))
         self.assertEqual(len(data["profiles"]), 5)
-        for age in ("儿童", "少年", "青年", "中年", "长者"):
-            self.assertEqual({v["sex"] for v in data["voices"] if v["age"] == age}, {"男", "女"})
+        self.assertEqual({v["sex"] for v in data["voices"]}, {"男", "女"})
+        self.assertTrue({"儿童", "青年", "中年", "长者"} <= {v["age"] for v in data["voices"]})
+
+    def test_journey_dialogue_and_retired_voices(self):
+        ui = build.APP / "ui"
+        config = (ui / "profiles.js").read_text("utf-8-sig").strip()
+        voices = json.loads(config.removeprefix("window.studioData=").removesuffix(";"))["voices"]
+        retired = set("少年闰土 林黛玉 李白 花木兰 苏轼 刘姥姥 祝英台 诸葛亮 李清照 佘太君 姜子牙 王维 王昭君".split())
+        self.assertFalse(retired & {v["name"] for v in voices})
+        self.assertEqual({p.stem for p in (ui / "voices").glob("*.wav")},
+                         {v["id"] for v in voices} - {"demo"})
+        dialogue = [v for v in voices if v.get("series") == "86版西游记"]
+        self.assertEqual([v["name"] for v in voices[:3]], ["猪八戒", "唐僧", "如来"])
+        self.assertCountEqual([v["name"] for v in dialogue], ["猪八戒", "唐僧", "如来", "孙悟空", "红孩儿", "哪吒"])
+        for v in dialogue:
+            with self.subTest(role=v["name"]):
+                url = urlsplit(v["sourceUrl"])
+                self.assertEqual((url.scheme, url.hostname), ("https", "tv.cctv.com"))
+                self.assertNotIn("url", v)  # Reserved for local study imports.
+                self.assertTrue(v["source"] and v["transcript"])
+                start, end = (int(t[:2]) * 60 + float(t[3:]) for t in v["span"].split("–"))
+                self.assertAlmostEqual(end - start, v["dur"], places=2)
+                self.assertTrue(1.65 <= v["dur"] <= 6)
+                with wave.open(str(ui / "voices" / (v["id"] + ".wav"))) as f:
+                    self.assertEqual((f.getnchannels(), f.getsampwidth(), f.getframerate()), (1, 2, 24000))
+                    self.assertAlmostEqual(f.getnframes() / f.getframerate(), v["dur"], places=2)
 
     def test_portable_guides_in_memory(self):
         # Exercise the real writer with just the guides and referenced assets.
