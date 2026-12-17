@@ -75,7 +75,7 @@ class Session:
                 return
         raise RuntimeError("会话未清理")
 
-    def generate(self, config, cancel=False):
+    def generate(self, config, cancel=False, keep_after=None):
         job = self.call("/start", config)
         if cancel:
             self.call("/cancel", job)
@@ -83,6 +83,11 @@ class Session:
             status = self.call("/status", job)
             if status["state"] != "running":
                 break
+            if keep_after and status.get("round", 0) >= keep_after and not status.get("keeping"):
+                # Complete the in-flight take. The job may already have passed.
+                if status["progress"] < 96:
+                    self.call("/keep", job)
+                keep_after = None
             time.sleep(.5)
         else:
             self.call("/cancel", job)
@@ -144,6 +149,12 @@ def exercise(s, cases):
     require(Path(s.call("/system", {})["output"]) == target, "切换目录失败")
     baseline = dict(engine="B", ids=["demo"], text=TEXT, takes=1, seed=3712, steps=16, level=2)
     s.generate(baseline, cancel=True)
+    unlimited = dict(baseline, level=4, steps=32)
+    del unlimited["takes"]
+    require(s.call("/estimate", unlimited)["untilTarget"], "原声优先应默认持续复核")
+    for change in (dict(takes=1), dict(fidelity=False), dict(engine="V", ids=[], count=0)):
+        require(not s.call("/estimate", dict(unlimited, **change))["untilTarget"], "错误进入持续复核")
+    s.call("/keep", {"id": "invalid"}, expected=400)
     failures = []
     for key in cases:
         cfg = dict(baseline, engine=key[0], level=CASES[key], title="自检 " + key)
@@ -166,6 +177,16 @@ def exercise(s, cases):
                 new = s.generate(dict(cfg, mode="redo", previous=job["id"], index=1, seed=3720))
                 require(new["parts"][0]["seed"] == record["parts"][0]["seed"] and
                         hashlib.sha256(original.read_bytes()).digest() == digest, "重做修改了原件或未选段")
+                require(not record["config"]["untilTarget"], "候选上限未生效")
+                test = s.generate(unlimited, keep_after=2)
+                goal = test["voiceGoal"]
+                proof = s.call("/similarity", {"id": test["id"]})
+                require(test["voiceScore"] == proof["score"], "WAV 复测与最终记录不符")
+                passed = all(p["score"] is not None and p["score"] >= 90 for p in proof["parts"])
+                require(goal["reached"] == passed, "达标状态错误")
+                require((passed or goal["rounds"] >= 2) and goal["reason"] in ("reached", "kept"),
+                        "低分时未按设置重试或保留最佳")
+                print("持续优化", goal["rounds"], "轮", proof["score"], goal["reason"], flush=True)
         except (RuntimeError, OSError, KeyError) as exc:
             print("失败", key, exc, flush=True)
             failures.append(key)

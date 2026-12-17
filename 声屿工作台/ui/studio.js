@@ -15,7 +15,7 @@ let comparing=false,variants=[];
 let api='',token='',hw=null,clips=[],busy=false,job='',engine='B',level=0,tokenLimit=0,current=null,tab='studio',refplayer=null,clipUrl='',mixUrl='',stopAt=0,wave=[];
 const base='shengyu_v1', a=$('audio');
 const {profiles,voices:stock,studies}=window.studioData,voices=[...stock,...studies];
-const table='<div class="scrollTable"><table><tr><th>档位</th><th>A</th><th>C</th><th>参考</th><th>候选</th><th>建议内存</th></tr>'+profiles.map((p,i)=>'<tr><td>'+p.name+'</td><td>'+(i<2?'0.5B':'2B')+'</td><td>'+(i<3?'0.6B':'1.7B')+'</td><td>'+p.sec+' 秒</td><td>≤ '+p.takes+'</td><td>'+p.ram+' GB</td></tr>').join('')+'</table></div><p>同一档位下，B 和 V 使用 OmniVoice Q8，H 使用 Higgs 4B。档位还会调整分段长度与候选次数。H 的 CPU 模式建议 32 GB 内存，至少预留 13.2 GiB 可用内存。</p>';
+const table='<div class="scrollTable"><table><tr><th>档位</th><th>A</th><th>C</th><th>参考</th><th>按档候选</th><th>建议内存</th></tr>'+profiles.map((p,i)=>'<tr><td>'+p.name+'</td><td>'+(i<2?'0.5B':'2B')+'</td><td>'+(i<3?'0.6B':'1.7B')+'</td><td>'+p.sec+' 秒</td><td>≤ '+p.takes+'</td><td>'+p.ram+' GB</td></tr>').join('')+'</table></div><p>同一档位下，B 和 V 使用 OmniVoice Q8，H 使用 Higgs 4B。档位还会调整分段长度。原声优先默认持续至 90%，关闭后才按档位分配候选。H 的 CPU 模式建议 32 GB 内存，至少预留 13.2 GiB 可用内存。</p>';
 profiles.forEach((p,i)=>{const b=el('button',p.name);b.dataset.val=i+1;$('tier').append(b)});
 function mapped(x){return x.level??({8:1,16:3,32:5}[x.tier]||0)}
 function levelName(x){return x.profile||(x.tier?x.tier+' GB（旧版）':'')}
@@ -27,7 +27,7 @@ const forms={
  pause:['停顿','-1 自动','0 无额外间隔','0.2 0.2 秒','0.4 0.4 秒','0.6 0.6 秒','0.8 0.8 秒','1 1 秒','1.5 1.5 秒','2 2 秒'],
  pitch:['音高','0 跟随风格',...[-4,-3,-2,-1,1,2,3,4].map(x=>x+' '+(x>0?'+':'')+x+' 半音')],
  milk:['奶气','0 自动','1 轻微','2 适中','3 明显'],
- takes:['候选','0 跟随档位',...Array.from({length:5},(_,i)=>(i+1)+' 最多 '+(i+1)+' 条')],
+ takes:['候选','0 持续至 90%',...Array.from({length:5},(_,i)=>(i+1)+' 最多 '+(i+1)+' 条')],
  device:['设备','auto 自动匹配','cpu 仅 CPU','vulkan Vulkan 显卡'],seed:['种子']};
 Object.entries(forms).forEach(([id,[label,...items]],i)=>{
  const wrap=el('label',label),node=el(items.length?'select':'input');node.id=id;
@@ -42,6 +42,7 @@ function options(){
  return v
 }
 function setOpts(v={}){
+ if(v.untilTarget)v={...v,takes:0};
  engine=names[v.engine]?v.engine:'B';level=[1,2,3,4,5].includes(mapped(v))?mapped(v):0;
  tokenLimit=v.tokens||0;$('fidelity').checked=v.fidelity!==false;
  $('stepsN').value=$('steps').value=v.steps||96;$('temp').value=v.temp||.8;
@@ -71,14 +72,16 @@ function update(){
  const size=engine==='A'?(activeLevel>=3?'2B':'0.5B'):h?'4B':['B','V'].includes(engine)?'Q8':activeLevel>=4?'1.7B':'0.6B';
  const needs=h?9.5:['B','V'].includes(engine)?1.85:size==='2B'?4.1:size==='1.7B'?4.35:2.8;
  const dev=cfg.device==='auto'?hw?(hw.freeV>=needs?'Vulkan':'CPU'):'待检测':cfg.device.toUpperCase();
- const wanted=h?32:p.ram,num=cfg.takes||(design?1:p.takes);
- txt('strategy',names[engine]+' '+size+'  ·  '+dev+'  ·  '+(h?p.hLength:p.length)+' 字/段  ·  最多 '+num+' 候选');
+ const wanted=h?32:p.ram,num=cfg.takes||(design?1:p.takes),continuous=!design&&cfg.fidelity&&!cfg.takes;
+ $('takes').options[0].textContent=design?'自动 · 1 条':cfg.fidelity?'持续至 90%':'跟随档位';
+ txt('etaLabel',continuous?'首轮预计用时':'预计生成用时');
+ txt('strategy',names[engine]+' '+size+'  ·  '+dev+'  ·  '+(h?p.hLength:p.length)+' 字/段  ·  '+(continuous?'逐段 ≥ 90%':'最多 '+num+' 候选'));
  const warn=!!hw&&(hw.ram<wanted-1||h&&dev==='CPU'&&hw.free<13.2||cfg.device==='vulkan'&&hw.freeV<needs);
  $('memoryAdvice').classList.toggle('risk',warn);
  txt('memoryAdvice','建议内存 '+wanted+' GB'+(hw?'，本机 '+Math.round(hw.ram)+' GB':'')+(warn?' · 资源偏紧，建议先试一段':h?' · CPU 需空闲 13.2 GiB':design?' · 无参考设计':' · 参考最多 '+p.sec+' 秒'));
  $('fidelity').disabled=design;
  txt('targetHint',design?'未选素材，将按年龄与性别设计新声线。':!cfg.fidelity?'按台词匹配度择优，允许语气自动调整音高与速度。':
-  '目标 90% · '+(num===1?'单次生成后评分。增加候选可自动择优。':'先核对台词，再选声线接近的版本。达标可提前结束。'));
+  continuous?'首轮后只重试低于 90% 的段落，不限次数。可能一直无法达标，可随时点「保留最佳」收尾。':'每段最多 '+num+' 条。到上限即保存，未达标可选「持续至 90%」。');
  const demo=clips[0]?.preset?.transcript?clips[0].preset:null;
  txt('refLabel',demo&&demo.dur<=p.sec+.02?'已配示例台词':demo?'片段将截短，自动识别':'默认离线识别');
  $('transcript').placeholder=demo&&demo.dur<=p.sec+.02?demo.transcript:'可选。填写实际片段的准确台词，留空自动识别。';
@@ -105,7 +108,7 @@ for(const b of all('#presets button'))b.onclick=()=>{$('stepsN').value=$('steps'
 $('steps').oninput=()=>{$('stepsN').value=$('steps').value;save()};
 $('stepsN').onchange=()=>{$('steps').value=Math.min(128,Math.max(4,Math.round(+$('stepsN').value||96)));$('stepsN').value=$('steps').value;save()};
 for(const id of ['name','text','temp',...Object.keys(forms)])$(id).oninput=save;
-on('reset',()=>{setOpts();save();toast('已恢复默认的 OmniVoice 和 96 步')});
+on('reset',()=>{setOpts();save();toast('已恢复默认设置，有参考声音时持续优化至 90%')});
 on('rename',()=>{$('name').focus();$('name').select()});$('name').onkeydown=e=>{if(e.key==='Enter')$('name').blur()};
 async function call(url,body={},type='json'){
  if(!token)throw Error('请双击「启动声屿.exe」连接引擎');
@@ -316,7 +319,7 @@ on('wipe',()=>{if(!$('text').value||confirm('清空文稿？')){$('text').value=
 function setBusy(v){
  busy=v;$('busy').hidden=!v;$('make').hidden=v;$('preview').disabled=v;$('compare').disabled=v;$('new').disabled=v;
  for(const id of ['source','engine','tier','autoLevel','voiceTarget','style','advanced','stepsBox','tempBox','sections','reset','destination','transcript'])$(id).inert=v;
- $('cancel').disabled=!v||!job;if(!v)predict();
+ $('keep').hidden=true;$('cancel').disabled=!v||!job;if(!v)predict();
  $('text').readOnly=v;$('name').readOnly=v;
  for(const id of ['example','txt','wipe'])$(id).disabled=v
 }
@@ -352,12 +355,25 @@ async function monitor(id){
  try{
   for(;;){
    const state=await call('status',{id});
-   showLive(state);if(tab==='library'&&state.state==='running'&&(!monitor.fetched||Date.now()-monitor.fetched>4000)){monitor.fetched=Date.now();attempt(refresh)}txt('message',(comparing&&state.engine?state.engine+' · ':'')+state.msg);$('progress').value=state.progress;
-   txt('elapsed',[(state.device||'').toUpperCase(),'已用 '+duration(state.seconds),state.estimate?(state.remaining?'预计剩余 '+duration(state.remaining):'正在处理'):'',state.ram?'内存峰值 '+state.ram+' GiB':'',state.gpu?'整卡显存 '+state.gpu+' GiB':''].filter(Boolean).join(' · '));
+   showLive(state);
+   if(tab==='library'&&state.state==='running'&&(!monitor.fetched||Date.now()-monitor.fetched>4000)){monitor.fetched=Date.now();attempt(refresh)}
+   txt('message',(comparing&&state.engine?state.engine+' · ':'')+state.msg);
+   if(state.round>1&&state.state==='running'&&!state.keeping&&state.progress<96)$('progress').removeAttribute('value');
+   else $('progress').value=state.progress;
+   $('keep').hidden=!state.untilTarget||state.state!=='running'||state.progress>=96;
+   $('keep').disabled=!!state.keeping;
+   txt('keep',state.keeping?'正在收尾…':'保留最佳');
+   const reviewed=state.bestScore!=null?'均分 '+state.bestScore.toFixed(2)+'% · 本次达标 '+(state.scope-state.pending)+'/'+state.scope+' 段':'';
+   txt('elapsed',[(state.device||'').toUpperCase(),'已用 '+duration(state.seconds),reviewed||(state.estimate&&state.remaining?(state.untilTarget?'首轮约余 ':'预计剩余 ')+duration(state.remaining):''),state.ram?'内存峰值 '+state.ram+' GiB':'',state.gpu?'整卡显存 '+state.gpu+' GiB':''].filter(Boolean).join(' · '));
    if(state.state==='error')throw Error(state.msg);
    if(state.state==='cancelled'){toast(state.msg);break}
    if(state.state==='done'){
-    if(comparing)variants.push(state.result);await loadMix(state.result);if(!comparing)toast('已保存到生成历史');return state.result
+    if(comparing)variants.push(state.result);
+    await loadMix(state.result);
+    const outcome=state.result.voiceGoal;
+    const notice={interrupted:'重试中断，已保留最佳。详情见生成日志',unavailable:'声线复核未完成，请检查素材和分析模型',kept:'已保留最佳版本',limit:'达到候选上限，已保存当前版本'};
+    if(!comparing)toast(notice[outcome?.reason]||'已保存到生成历史');
+    return state.result
    }
    await new Promise(r=>setTimeout(r,720))
   }
@@ -387,7 +403,7 @@ on('compare',()=>{
  function sync(){
   selected=[...picker.querySelectorAll('input:checked')].map(o=>o.value).join('');
   go.disabled=selected.length<2;
-  hint.textContent='已选 '+selected.length+' 种。依次生成同一段开头（最多 '+(selected.includes('H')?16:22)+' 字左右），每一版单独保存。Higgs 在 CPU 上耗时较长。'
+  hint.textContent=(options().fidelity&&!options().takes?'每版持续至 90%，点「保留最佳」可进入下一版。':'')+'已选 '+selected.length+' 种。依次生成同一段开头（最多 '+(selected.includes('H')?16:22)+' 字左右），每一版单独保存。Higgs 在 CPU 上耗时较长。'
  }
  for(const [k,v] of Object.entries(names)){
   const item=el('label','','checkOpt'),box=el('input');
@@ -404,6 +420,11 @@ function showVariants(d){
   btn.disabled=comparing;return btn
  }))
 }
+on('keep',async()=>{
+ const id=job;$('keep').disabled=true;
+ try{await call('keep',{id});if(job===id)toast('完成首轮或当前候选后，将保存最佳版本')}
+ catch(e){if(job===id){$('keep').disabled=false;toast(e.message)}}
+});
 on('make',()=>start());on('preview',()=>start('preview'));on('cancel',async()=>{$('cancel').disabled=true;await call('cancel',{id:job});txt('message','正在停止…')});
 function page(key){
  tab=key;
@@ -446,10 +467,16 @@ async function download(d,ext){
  const url=URL.createObjectURL(await call('read',{id:d.id,ext},'blob'));
  const anchor=el('a');anchor.href=url;anchor.download=(d.title+' - '+d.config.engine+'（AI 合成）.'+ext).replace(/[\\/:?"<>*|]/g,'_');anchor.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
 }
+function scoreLabel(score,met){
+ return score==null?'声线未评分':'声线均分 '+score.toFixed(2)+'%'+(met==null?'':met?' · 逐段达标':' · 未全部达标')
+}
+function allReached(report){
+ return report.parts.every(p=>p.score!=null&&p.score>=90)
+}
 async function loadMix(d){
  const blob=await call('read',{id:d.id,ext:'mp3'},'blob');
- current=d;showVariants(d);txt('lastScore',d.voiceScore!=null?'声线 '+d.voiceScore.toFixed(2)+'%':'');
- call('analysis',{id:d.id}).then(v=>{if(current?.id===d.id&&v.report)txt('lastScore','声线 '+v.report.score.toFixed(2)+'%')}).catch(()=>{});if(tab!=='studio')page('studio');$('result').hidden=false;
+ current=d;showVariants(d);txt('lastScore',d.voiceScore!=null||d.voiceGoal?scoreLabel(d.voiceScore,d.voiceGoal?.reached):'');
+ call('analysis',{id:d.id}).then(v=>{if(current?.id===d.id&&v.report)txt('lastScore',scoreLabel(v.report.score,allReached(v.report)))}).catch(()=>{});if(tab!=='studio')page('studio');$('result').hidden=false;
  a.pause();if(mixUrl)URL.revokeObjectURL(mixUrl);
  stopAt=0;a.src=mixUrl=URL.createObjectURL(blob);
  const c=d.config,m=d.metrics,r=d.ref;
@@ -499,7 +526,7 @@ function predict(){
   try{
    const e=await call('estimate',o);if(id!==estSeq)return;
    txt('eta',rangeOf(e));
-   txt('etaHint',e.warning||('全文 '+e.segments+' 段 · 最多 '+e.calls+' 次推理 · '+(e.samples?'参考本机近期 '+e.samples+' 次任务':'初次估算，首次加载可能更久')))
+   txt('etaHint',e.warning||(e.untilTarget?'首轮 '+e.segments+' 段 · 后续重试时间另计':'全文 '+e.segments+' 段 · 最多 '+e.calls+' 次推理 · '+(e.samples?'参考本机近期 '+e.samples+' 次任务':'初次估算，首次加载可能更久')))
   }catch{if(id===estSeq){txt('eta','待估算');txt('etaHint','')}}
  },300)
 }
@@ -512,8 +539,8 @@ function formattedEvents(rows){
 }
 function showLive(state){
  const summary=el('div','','line');const e=state.estimate;
- summary.append(el('b',STATES[state.state],'state '+state.state),el('small','预计 '+(e?duration(e.seconds):'估算中')+' · '+(state.state==='running'?'已用 ':'实际 ')+duration(state.seconds)));
- if(state.state==='running'&&e)summary.append(el('small',state.remaining>0?'约余 '+duration(state.remaining):'已超出预计，仍在处理','right'));
+ summary.append(el('b',STATES[state.state],'state '+state.state),el('small',(e?.untilTarget?'首轮预计 ':'预计 ')+(e?duration(e.seconds):'估算中')+' · '+(state.state==='running'?'已用 ':'实际 ')+duration(state.seconds)));
+ if(state.state==='running'&&e)summary.append(el('small',state.round>1?'第 '+state.round+' 轮 · 待达标 '+state.pending+' 段':state.remaining>0?'约余 '+duration(state.remaining):'已超出预计，仍在处理','right'));
  const rows=formattedEvents((state.events||[]).slice(-4).reverse());
  $('live').replaceChildren(summary,rows);
  if(state.state!=='running')liveTask=state.id
@@ -530,7 +557,7 @@ async function logFor(id){
  const r=await call('log',{id}),est=r.estimate;
  const section=el('div','','detailBox'),line=el('div','','jobName');
  line.append(el('span',r.title),el('b',STATES[r.state],'state '+r.state));
- const timing='预计 '+(est?duration(est.seconds)+'（'+rangeOf(est)+'）':'—')+'　'+(r.state==='running'?'已用 ':'实际 ')+duration(r.seconds);
+ const timing=(est?.untilTarget?'首轮预计 ':'预计 ')+(est?duration(est.seconds)+'（'+rangeOf(est)+'）':'—')+'　'+(r.state==='running'?'已用 ':'实际 ')+duration(r.seconds);
  section.append(line,el('p',timing),el('small',r.created+' · '+(names[r.config.engine]||'—')+' · '+(r.config.device||'').toUpperCase()),el('p',r.path||'','hint'));
  const buttons=el('div','','dialogFoot line');
  buttons.append(button('保存日志',()=>dlText('生成日志-'+r.id+'.txt',[r.title,r.created,STATES[r.state],timing,r.path||'',...r.events.map(x=>x.time+'　+'+duration(x.at)+'　'+timedMessage(x))].join('\r\n')),'border','download'));
@@ -561,7 +588,7 @@ function showAnalysis(d,report,have){
   top.append(ring,word);stats.append(top);
   const valid=r.parts.filter(x=>x.score!=null);
   const least=valid.reduce((a,b)=>a.score<=b.score?a:b);
-  stats.append(el('p',r.score>=90?'已达到 90% 声线目标。':'距离 90% 还差 '+(90-r.score).toFixed(2)+' 个百分点。可开启原声优先，保留素材音高，增加候选后重做低分段。','hint'));
+  stats.append(el('p',allReached(r)?'全部段落均达到 90% 声线目标。':'未全部达标。'+valid.filter(p=>p.score<90).length+' 段低于 90%，'+(r.parts.length-valid.length)+' 段未评分。','hint'));
   if(valid.length>1)stats.append(el('p','第 '+least.index+' 段得分最低，建议先点该句核听。','hint'));
   const list=el('div','','simList');
   r.parts.forEach((part,i)=>{
@@ -581,8 +608,8 @@ function showAnalysis(d,report,have){
     if(!v&&!clips.length){txt('simError','请先在声音素材区添加当时的原声，再打开本报告。');return}
     const n=valid.filter(x=>x.score<90).length;
     if(!hw)return;
-    const tries=options().takes||profiles[(level||hw?.level||3)-1].takes;
-    if(!confirm('使用当前 '+names[engine]+' 设置，重试 '+n+' 个低于 90% 的段落，每段最多 '+tries+' 次。会核对相同原声并使用新的随机种子，转写匹配度不降低且声线改善才会替换。另存新版，保留原作。'))return;
+    const tries=options().takes;
+    if(!confirm('使用当前 '+names[engine]+' 设置，重试 '+n+' 个低于 90% 的段落，'+(tries?'每段最多 '+tries+' 次':'持续至逐段达标，可点「保留最佳」收尾')+'。会核对相同原声并使用新的随机种子，转写匹配度不降低且声线改善才会替换。另存新版，保留原作。'))return;
     if(v&&clips[0]?.preset!==v)useVoice(v);
     if(v&&clips[0]?.preset!==v)return;
     $('dialog').close();page('studio');$('jobBox').scrollIntoView({block:'center'});
@@ -591,7 +618,7 @@ function showAnalysis(d,report,have){
    buttons.append(optimize)
   }
   buttons.append(button('保存分析',()=>dlText('相似度分析-'+r.id+'.json',JSON.stringify(r,null,2)),'border','download'));
-  if(current?.id===d.id)txt('lastScore','声线 '+r.score.toFixed(2)+'%')
+  if(current?.id===d.id)txt('lastScore',scoreLabel(r.score,allReached(r)))
  }else stats.append(el('p','此版本没有原声特征。旧版作品请重新选择生成时使用的声音素材。无参考配音可选择要对比的录音。','detailBox'));
  if(have)buttons.append(button('用生成时原声重算',()=>compute(d,[]),'text'));
  const picker=el('input');picker.type='file';picker.accept='audio/*,.flac,.mp3,.wav,.m4a,.ogg,.opus';picker.multiple=true;picker.hidden=true;picker.id='manualRef';
@@ -633,7 +660,7 @@ function showRows(){
   const mode=({preview:'试音',redo:'重做',refine:'声线优化',full:'全文'}[row.mode]||'任务');
   label.append(el('span',row.title+' · '+mode),el('b',STATES[row.state],'state '+row.state));
   copy.append(label,el('small',[row.created,names[config.engine],levelName(config),config.steps?config.steps+' 步':'',row.duration?'音频 '+clock(row.duration):''].filter(Boolean).join('　')));
-  const timing='预计 '+(row.estimate?duration(row.estimate.seconds):'—')+'　'+(row.state==='running'?'已用 ':'实际 ')+duration(row.seconds)+(row.score!=null?'　声线 '+row.score.toFixed(2)+'%':'');
+  const timing=(row.estimate?.untilTarget?'首轮预计 ':'预计 ')+(row.estimate?duration(row.estimate.seconds):'—')+'　'+(row.state==='running'?'已用 ':'实际 ')+duration(row.seconds)+(row.score!=null?'　'+scoreLabel(row.score,row.reached):row.voiceGoal?'　声线未评分':'');
   copy.append(el('small',timing));
   const read=()=>call('read',{id:row.id,ext:'json'});
   if(row.state==='done'&&row.available){

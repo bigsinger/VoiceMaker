@@ -65,6 +65,9 @@ def stamp(d,t):
  return entry
 def append(row,t,msg):
  item=stamp(row,t);item['message']=msg
+ if len(row['events'])>=2500:
+  del row['events'][10:510]
+  row['events'][9]=dict(item,message='篇幅较长，部分中间日志已省略')
  row['events'].append(item)
  row['seconds']=item['at']
  put(trackfile(row['id']),row)
@@ -93,7 +96,7 @@ def duration(seconds):
  return ' '.join(x for x in [f'{h} 小时' if h else '',f'{m} 分钟' if m else '',f'{s} 秒' if s else ''] if x)
 def textlog(row):
  est=row.get('estimate') or {}
- return '\n'.join([row['title']+' · '+row['id'],str(row.get('config',{}).get('engine',''))+' · '+row['state'],'生成目录　'+str(row.get('path','')),'预计用时　'+duration(est.get('seconds'))+'　实际用时　'+duration(row.get('seconds')),'']+
+ return '\n'.join([row['title']+' · '+row['id'],str(row.get('config',{}).get('engine',''))+' · '+row['state'],'生成目录　'+str(row.get('path','')),('首轮预计用时　' if est.get('untilTarget') else '预计用时　')+duration(est.get('seconds'))+'　实际用时　'+duration(row.get('seconds')),'']+
    [f"{x['time']}  +{duration(x['at'])}　{x['message']}" for x in row.get('events',[])])
 def history():
  data={}
@@ -113,7 +116,9 @@ def history():
       h=historic(r,f.parent);data[key]={k:v for k,v in h.items() if k not in ('events','metrics')}
      data[key].update(available=(f.parent/'成品.wav').is_file(),state='done',path=str(f.parent))
      sc=read_score(key)
-     if sc:data[key]['score']=sc['score']
+     if sc:
+      data[key]['score']=sc['score']
+      if sc.get('parts'):data[key]['reached']=all(p['score'] is not None and p['score']>=90 for p in sc['parts'])
     except (OSError,KeyError,ValueError):continue
   except OSError:pass
  return sorted(data.values(),key=lambda a:a['id'],reverse=True)
@@ -136,7 +141,7 @@ def estimate(c,lines,nfiles=1):
  for f in sorted(TASKS.glob('*.json'),reverse=True)[:100]:
   try:
    r=get(f);p=r['config'];est=r.get('estimate') or {}
-   if (engine!='V' or bool(nfiles)==bool(est.get('reference',True))) and r['state']=='done' and not p.get('fallback') and p['engine']==engine and p['device']==dev and p['model']==c['model'] and p.get('takes',1)==k and est.get('base'):
+   if (engine!='V' or bool(nfiles)==bool(est.get('reference',True))) and r['state']=='done' and not p.get('untilTarget') and not p.get('fallback') and p['engine']==engine and p['device']==dev and p['model']==c['model'] and p.get('takes',1)==k and est.get('base'):
     ratios.append(max(.32,min(3.2,r['seconds']/est['base'])))
     if len(ratios)>=8:break
   except (OSError,KeyError,ValueError):continue
@@ -144,7 +149,7 @@ def estimate(c,lines,nfiles=1):
  sec=max(2,round(baseline*adj))
  low=max(1,round(sec*(.70 if len(ratios)>=3 else .54)))
  high=round(sec*(1.50 if len(ratios)>=3 else 1.85))
- return dict(seconds=sec,low=low,high=high,reference=bool(nfiles),base=round(baseline,2),segments=n,calls=n*k,samples=len(ratios),device=dev,level=c['level'],engine=engine)
+ return dict(untilTarget=c.get('untilTarget',False),seconds=sec,low=low,high=high,reference=bool(nfiles),base=round(baseline,2),segments=n,calls=n*k,samples=len(ratios),device=dev,level=c['level'],engine=engine)
 def key_digest(f):
  with f.open('rb') as fp:return hashlib.file_digest(fp,'sha256').hexdigest()
 def speaker():
