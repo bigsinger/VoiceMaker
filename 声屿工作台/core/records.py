@@ -114,7 +114,6 @@ def history():
      sc=read_score(key)
      if sc:
       data[key]['score']=sc['score']
-      if sc.get('parts'):data[key]['reached']=all(p['score'] is not None and p['score']>=90 for p in sc['parts'])
     except (OSError,KeyError,ValueError):continue
   except OSError:pass
  return sorted(data.values(),key=lambda a:a['id'],reverse=True)

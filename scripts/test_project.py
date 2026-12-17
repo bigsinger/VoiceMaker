@@ -110,6 +110,22 @@ class ProjectTests(unittest.TestCase):
                     self.assertEqual((f.getnchannels(), f.getsampwidth(), f.getframerate()), (1, 2, 24000))
                     self.assertAlmostEqual(f.getnframes() / f.getframerate(), v["dur"], places=2)
 
+    def test_dialect_references(self):
+        ui = build.APP / "ui"
+        cfg = (ui / "profiles.js").read_text("utf-8-sig").strip()
+        data = json.loads(cfg.removeprefix("window.studioData=").removesuffix(";"))
+        dialects = [v for v in data["voices"] if v.get("dialect")]
+        self.assertCountEqual([v["name"] for v in dialects],
+                              "北京话 天津话 河南话 东北话 四川话 广东话 上海话 山西话".split())
+        for v in dialects:
+            with self.subTest(dialect=v["name"]):
+                self.assertTrue(v["transcript"] and v["example"] and v["example"] != v["transcript"])
+                self.assertNotIn("url", v)
+                self.assertLessEqual(v["dur"], min(p["sec"] for p in data["profiles"]))
+                with wave.open(str(ui / "voices" / (v["id"] + ".wav"))) as f:
+                    self.assertEqual((f.getnchannels(), f.getsampwidth(), f.getframerate()), (1, 2, 24000))
+                    self.assertAlmostEqual(f.getnframes() / f.getframerate(), v["dur"], places=2)
+
     def test_portable_guides_in_memory(self):
         # Exercise the real writer with just the guides and referenced assets.
         files = {key: ROOT / "docs" / name for key, name in build.GUIDES.items()}

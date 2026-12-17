@@ -15,11 +15,12 @@
 <div class="notice" id="disconnected" hidden><span>编辑模式　·　要合成音频，请双击同目录的「启动声屿.exe」，然后回到此页连接。</span><button id="retry">重新连接</button></div>
 <div id="studio" class="grid">
 <div class="left">
-<article id="source"><div class="line heading"><h2 data-ico="wave">声音素材</h2><button id="demo" class="text right" data-ico="listen">示例声音库</button></div>
+<article id="source"><div class="line heading"><h2 data-ico="wave">声音素材</h2><button id="dialects" class="text right">方言</button><button id="demo" class="text" data-ico="listen">示例声音库</button></div>
 <input type="file" hidden multiple accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac,.opus,.wma" id="pick"><input type="file" hidden multiple webkitdirectory id="dir">
 <div id="drop"><div id="missing"><span class="big" data-ico="upload"></span><div><strong>拖入一条或多条录音</strong><p class="hint">同一人清晰干声 · WAV、MP3、M4A、FLAC 等</p></div></div>
 <div id="files"></div><div class="line filecmd"><button id="add" class="mint" data-ico="plus">添加音频</button><button id="folder" class="border" data-ico="folder">选择文件夹</button><button id="clear" class="text" hidden>移除全部</button></div></div>
 <div id="quickVoices" aria-label="快速选择示例声音"></div>
+<div id="dialectSample" hidden><div class="line"><b>方言试读</b><button id="insertDialect" class="text right" data-ico="plus">追加到文稿</button></div><p id="dialectText"></p><p class="hint">建议用当地说法，口音效果因模型而异。</p></div>
 <details id="refBox"><summary>参考台词 <span id="refLabel" class="quiet">默认离线识别</span></summary><textarea id="transcript" rows="2" maxlength="450" placeholder="可选。仅当你确定截取片段的原话时才填写，留空会自动识别。"></textarea><p class="hint">多条录音会自动选取清晰片段，按档位选取最多 6–10 秒。内置示例自带台词，截短后重新识别。导入的学习样音由本机识别。</p></details>
 </article>
 <article class="script"><div class="line heading"><h2 data-ico="file">朗读文稿</h2><button class="text right" id="example" data-ico="file">示例文稿</button><button class="text" id="txt" data-ico="upload">导入 TXT</button><input type="file" hidden accept=".txt,.md" id="txtFile"></div>
@@ -30,9 +31,8 @@
 <article id="jobBox"><div class="line"><h2 data-ico="file">生成日志</h2><button id="goLogs" class="text right">查看全部历史</button></div><div id="live" aria-live="polite"><p class="hint">生成后，这里会显示任务进度和实际耗时。</p></div></article>
 </div>
 <article id="settings"><div class="line heading"><h2 data-ico="sliders">合成设置</h2><button class="text right" data-ico="reset" id="reset">恢复默认</button></div>
-<section id="voiceTarget" aria-label="生成策略">
-<div class="seg priority" id="priority" role="group" aria-label="生成策略"><button data-val="similarity" class="selected">相似度优先</button><button data-val="original">原声优先</button><button data-val="speed">速度优先</button></div>
-<div class="priorityInfo"><p id="targetHint" class="hint"></p><label id="takesLabel">每段候选</label></div></section>
+<section id="voiceTarget" aria-label="原声优先">
+<div class="takeSettings"><div><b>原声优先</b><p id="targetHint" class="hint"></p></div><label id="takesLabel">每段候选</label></div></section>
 <div class="seg brands" id="engine"><button data-val="A"><b>A</b>VoxCPM</button><button data-val="B" class="selected"><b>B</b>OmniVoice</button><button data-val="C"><b>C</b>Qwen3-TTS</button><button data-val="H"><b>H</b>Higgs TTS 3</button><button data-val="V"><b>V</b>VoiceStudio</button></div><p id="provider" class="hint" hidden></p>
 <div class="line rowhead"><strong>合成档位</strong><button class="text right" id="autoLevel" aria-pressed="true" data-ico="spark">自动匹配</button><button class="text" id="info">档位说明</button></div>
 <div class="seg" id="tier" role="group" aria-label="合成档位"></div>
@@ -46,7 +46,7 @@
 <div class="line range"><label for="temp">采样温度</label><input type="range" id="temp" min=".3" max="1.3" step=".01" value=".8"><output id="tempN">0.80</output></div></div>
 <details id="expression"><summary>声音表现 <span class="quiet" id="expressionHint">年龄、性别、语气与语速</span></summary>
 <div class="form" id="style"></div></details>
-<details><summary>高级设置 <span class="quiet">停顿、音高、奶气与设备</span></summary><div class="form" id="advanced"></div><p class="hint">年龄和声线偏好会微调音高、速度与高频。自动时保留参考音色，不推断实际年龄和性别。相似度优先会比较轻度均衡后的音色，原声优先保留原始音色。</p></details>
+<details><summary>高级设置 <span class="quiet">停顿、音高、奶气与设备</span></summary><div class="form" id="advanced"></div><p class="hint">年龄和声线偏好会微调音高、速度与高频。自动时保留参考音色，不推断实际年龄和性别。如需保留原始语速和音高，请保持自动设置。</p></details>
 <section id="renderOptions" aria-label="生成配置">
 <div class="line"><strong>生成配置</strong><label class="toggle right"><input type="checkbox" id="subtitles"><span></span>配置字幕 <small>SRT</small></label></div>
 <div class="exportFields"><label>音频格式<select id="format"><option value="mp3">MP3</option><option value="wav">WAV</option><option value="flac">FLAC</option><option value="both">MP3 + WAV</option></select></label>
@@ -55,7 +55,7 @@
 </section>
 <div id="destination" class="line"><button id="output" class="text" data-ico="folder">生成目录</button><small id="dest" class="cut">项目内 / 作品</small><button id="editDir" class="text right">更改</button></div>
 <div id="prediction"><span id="etaLabel">预计生成用时</span><strong id="eta">等待文稿</strong></div><small id="etaHint"></small>
-<div class="actions"><button id="make" data-ico="wave" class="primary">生成音频</button><div id="busy" hidden><div class="line"><b id="message"></b><div class="line right"><button class="mint" id="keep" hidden title="首轮完成后保留最佳版本，停止后续重试">保留最佳</button><button class="text" id="cancel">取消任务</button></div></div><progress id="progress" max="100"></progress><small id="elapsed"></small></div>
+<div class="actions"><button id="make" data-ico="wave" class="primary">生成音频</button><div id="busy" hidden><div class="line"><b id="message"></b><div class="line right"><button class="text" id="cancel">取消任务</button></div></div><progress id="progress" max="100"></progress><small id="elapsed"></small></div>
 <p class="hint center" id="saveHint">MP3 · 128 kbps · 无字幕</p></div></article>
 </div>
 <article id="result" hidden><div class="line heading"><h2 id="outTitle"></h2><button class="right text" id="locate" data-ico="folder">打开目录</button></div>

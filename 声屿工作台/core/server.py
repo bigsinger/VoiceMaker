@@ -148,11 +148,6 @@ class API(BaseHTTPRequestHandler):
     if self.path=='/status':
      if not job or obj['id']!=job.id:raise ValueError('任务已结束，请前往作品库')
      return self.send(job.live())
-    if self.path=='/keep':
-     if not active() or obj['id']!=job.id or not job.status.get('untilTarget'):raise ValueError('没有正在进行的持续优化任务')
-     job.keep.set()
-     job.status.update(keeping=True)
-     return self.send({})
     if self.path=='/cancel':
      if active() and obj['id']==job.id:job.cancel.set()
      return self.send({})

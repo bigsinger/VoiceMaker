@@ -3,16 +3,11 @@ FORMATS = {'mp3': ('mp3',), 'wav': ('wav',), 'flac': ('flac',), 'both': ('wav', 
 FILES = {'mp3': '成品.mp3', 'wav': '成品.wav', 'flac': '成品.flac', 'srt': '字幕.srt', 'json': '记录.json'}
 MIME = {'mp3': 'audio/mpeg', 'wav': 'audio/wav', 'flac': 'audio/flac',
         'srt': 'text/plain; charset=utf-8', 'json': 'application/json'}
-PRIORITIES = {'similarity': '相似度优先', 'original': '原声优先', 'speed': '速度优先'}
 
 
 def settings(o, engine, profile):
-    # Old clients sent only the "fidelity" checkbox.
-    priority = o.get('priority', 'similarity' if o.get('fidelity', True) else 'speed')
-    if o.get('mode') == 'refine':
-        priority = 'similarity'
-    if priority not in PRIORITIES or type(o.get('fidelity', True)) is not bool:
-        raise ValueError('请选择有效的生成策略')
+    # Old drafts may request an unlimited run or the former fast mode.
+    # Both now use the same finite candidate budget as new projects.
     fmt = o.get('format', 'mp3')
     bitrate = o.get('bitrate', 128)
     subs = o.get('subtitles', False)
@@ -22,11 +17,9 @@ def settings(o, engine, profile):
     if type(requested) is not int or not 0 <= requested <= 5:
         raise ValueError('候选数量超出范围')
     design = engine == 'V' and not o.get('ids') and not o.get('count')
-    fidelity = not design and priority != 'speed'
-    continuous = fidelity and priority == 'similarity' and not requested
-    takes = requested or (profile['takes'] if priority == 'original' and not design else 1)
-    return dict(priority=priority, fidelity=fidelity, untilTarget=continuous,
-                takes=1 if priority == 'speed' else takes, requestedTakes=requested,
+    takes = requested or (1 if design else profile['takes'])
+    return dict(priority='original', fidelity=not design, untilTarget=False,
+                takes=takes, requestedTakes=requested,
                 format=fmt, bitrate=int(bitrate), subtitles=subs)
 
 

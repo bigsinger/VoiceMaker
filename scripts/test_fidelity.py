@@ -1,70 +1,32 @@
-"""Selection and review logic without models, a GPU or a live user session."""
+"""Candidate ranking is independent of any target score."""
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "声屿工作台" / "core"))
-import fidelity as goal
+import fidelity
 
 
-def take(voice, match=1., quality=1.):
-    return dict(voice=voice, match=match, quality=quality)
-
-
-def report(*scores):
-    return dict(parts=[dict(score=s) for s in scores])
+def take(score, quality=.99, match=1):
+    return dict(voice=score, quality=quality, match=match)
 
 
 class FidelityTests(unittest.TestCase):
-    def test_high_mean_does_not_mask_lower_segment(self):
-        r = report(98, 89.99, 90)
-        self.assertEqual(goal.review(r, [0, 1, 2]), [1])
-        result = goal.summary(r, 3, 4, "kept")
-        self.assertFalse(result["reached"])
-        self.assertEqual(result["below"], [2])
-        self.assertEqual(result["rounds"], 4)
+    def test_single_candidate_always_finishes(self):
+        for score in (None, 0, 50, 89.99, 90, 100):
+            self.assertEqual(fidelity.select([take(score)]), 0)
 
-    def test_redo_checks_only_requested_part_but_reports_whole_work(self):
-        r = report(65, 90)
-        self.assertEqual(goal.review(r, [1]), [])
-        self.assertFalse(goal.summary(r, 2, 1, "scope")["reached"])
+    def test_low_scores_choose_available_take(self):
+        self.assertEqual(fidelity.select([take(57), take(66), take(64)]), 1)
 
-    def test_unavailable_score_is_not_success(self):
-        r = report(97, None)
-        self.assertEqual(goal.review(r, range(2)), [1])
-        self.assertEqual(goal.summary(r, 2, 1, "limit")["unrated"], [2])
-        result = goal.summary(None, 2, 1, "unavailable")
-        self.assertFalse(result["reached"])
-        self.assertEqual(result["unrated"], [1, 2])
+    def test_no_voice_score_falls_back_to_quality(self):
+        self.assertEqual(fidelity.select([take(None, .92), take(None, .98)]), 1)
 
-    def test_no_loss_of_words_or_voice_score(self):
-        old = take(80)
-        self.assertFalse(goal.eligible(take(96, .8, .82), old, 80))
-        self.assertFalse(goal.eligible(take(96, 1., .95), old, 80))
-        self.assertFalse(goal.eligible(take(79), old, 80))
-        self.assertFalse(goal.eligible(take(None), old, 80))
-        self.assertTrue(goal.eligible(take(89.99), old, 80))
-        self.assertTrue(goal.eligible(take(90), old, 89.99))
+    def test_voice_does_not_override_missing_words(self):
+        self.assertEqual(fidelity.select([take(99, match=.8), take(70)]), 1)
+        self.assertEqual(fidelity.select([take(99, quality=.95), take(70)]), 1)
 
-    def test_satisfactory_take_cannot_be_discarded_by_early_exit(self):
-        candidates = [take(87), take(90, .98, .98)]
-        self.assertTrue(goal.ready(candidates[1]))
-        self.assertEqual(goal.select(candidates), 1)
-        self.assertEqual(goal.select([take(96, .8, .79), take(81)]), 1)
-        self.assertEqual(goal.select([take(None, .98, .98), take(None)]), 1)
-
-    def test_temperature_keeps_varying_after_five_tries(self):
-        values = [goal.temperature(.8, index) for index in range(12)]
-        self.assertEqual(values[:5], [.8, .89, .72, .84, .67])
-        self.assertEqual(values[:7], values[5:])
-        self.assertEqual(goal.temperature(.31, 9), .3)
-        self.assertEqual(goal.temperature(1.29, 11), 1.3)
-
-    def test_all_pass_including_boundary(self):
-        r = report(90, 92)
-        self.assertEqual(goal.review(r, range(2)), [])
-        self.assertTrue(goal.summary(r, 2, 2, "reached")["reached"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_temperature_stays_in_range(self):
+        for base in (.3, .8, 1.3):
+            for i in range(5):
+                self.assertTrue(.3 <= fidelity.temperature(base, i) <= 1.3)

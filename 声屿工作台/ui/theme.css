@@ -197,10 +197,7 @@ a.studySource{display:inline-block;white-space:nowrap}
 #settings #tokensN{min-width:68px}
 /* 生成策略、输出预览与文稿速选 */
 #settings #voiceTarget{background:transparent;padding:0;margin:0 0 14px}
-#priority{background:#e8f2ef;border-radius:12px;padding:4px;gap:3px}
-#priority button{font-size:14px;font-weight:600;min-height:36px;border-radius:9px}
-#priority .selected,#priority .selected:hover{background:#096c61;color:white;border-color:transparent;box-shadow:0 2px 4px #09534821}
-.priorityInfo{display:flex;align-items:center;gap:9px;margin-top:8px;min-height:34px}
+.takeSettings{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-top:8px;min-height:34px}
 #targetHint{flex:1;margin:0;font-size:12.5px;line-height:1.55;color:var(--muted)}
 #takesLabel{display:grid;justify-items:end;gap:2px;font-size:11px}
 #takes{width:113px;height:29px;padding:3px 7px;font-size:12px}
@@ -235,7 +232,6 @@ a.studySource{display:inline-block;white-space:nowrap}
 #settings #destination{order:0;margin:10px 0 0}
 #settings .marks[hidden],#takesLabel[hidden],.exportFields label[hidden]{display:none}
 @media(max-width:490px){
- #priority button{font-size:13px}
  #takesLabel{font-size:11px}
  .exportFields{gap:8px}.exportFields label{font-size:12px;gap:4px}.exportFields select{font-size:12px;padding:7px 2px}
  #quickScripts{gap:5px}#quickScripts button{font-size:12px;padding:5px}
@@ -275,3 +271,8 @@ a.studySource{display:inline-block;white-space:nowrap}
  #settings .marks{margin-bottom:8px}
  #settings .actions{margin-top:6px}
 }
+
+.takeSettings b,#dialectSample b{font-size:14px;color:var(--teal)}
+#dialectSample{background:var(--faint);border-radius:12px;padding:9px 13px;margin-top:10px}
+#dialectText{font-size:14px;line-height:1.65}
+.dialectTag{font-size:12px;color:var(--muted);margin-left:8px}

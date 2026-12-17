@@ -15,34 +15,32 @@ def settings(engine="B", **kwargs):
 class OutputTests(unittest.TestCase):
     def test_default(self):
         cfg = settings()
-        self.assertEqual(cfg["priority"], "similarity")
-        self.assertTrue(cfg["untilTarget"])
+        self.assertEqual(cfg["priority"], "original")
+        self.assertFalse(cfg["untilTarget"])
         self.assertEqual(cfg["format"], "mp3")
         self.assertEqual(cfg["bitrate"], 128)
         self.assertFalse(cfg["subtitles"])
 
-    def test_priorities(self):
-        original = settings(priority="original")
-        self.assertTrue(original["fidelity"])
-        self.assertFalse(original["untilTarget"])
-        self.assertEqual(original["takes"], 5)
-        fast = settings(priority="speed", takes=5)
-        self.assertFalse(fast["fidelity"])
-        self.assertEqual(fast["takes"], 1)
-        self.assertFalse(settings(takes=2)["untilTarget"])
-        self.assertFalse(settings(fidelity=False)["untilTarget"])
-        self.assertTrue(settings(mode="refine", priority="speed")["untilTarget"])
+    def test_old_preferences_are_bounded(self):
+        for options in [{}, {"fidelity": False}, {"priority": "speed"}, {"priority": "original"},
+                        {"priority": "similarity", "untilTarget": True}]:
+            for takes in range(6):
+                cfg = settings(takes=takes, **options)
+                self.assertEqual(cfg["priority"], "original")
+                self.assertTrue(cfg["fidelity"])
+                self.assertFalse(cfg["untilTarget"])
+                self.assertEqual(cfg["takes"], takes or 5)
+                self.assertEqual(cfg["requestedTakes"], takes)
 
-    def test_design_has_no_target(self):
-        for priority in outputs.PRIORITIES:
-            v = settings("V", priority=priority)
-            self.assertFalse(v["untilTarget"])
-            self.assertFalse(v["fidelity"])
-        self.assertTrue(settings("V", count=1)["untilTarget"])
-        self.assertTrue(settings("V", ids=["demo"])["untilTarget"])
+    def test_design_has_no_reference(self):
+        self.assertFalse(settings("V")["fidelity"])
+        self.assertEqual(settings("V")["takes"], 1)
+        self.assertEqual(settings("V", takes=3)["takes"], 3)
+        self.assertTrue(settings("V", count=1)["fidelity"])
+        self.assertEqual(settings("V", ids=["demo"])["takes"], 5)
 
     def test_invalid_options(self):
-        for key, value in [("format", "../bad"), ("priority", "more"), ("bitrate", 257),
+        for key, value in [("format", "../bad"), ("takes", -1), ("takes", True), ("bitrate", 257),
                            ("subtitles", "false"), ("takes", 7)]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 settings(**{key: value})
