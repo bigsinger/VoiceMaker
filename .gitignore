@@ -1,3 +1,34 @@
+# VoiceMaker local assets and generated files
+/.setup-cache/
+/声屿工作台/models/
+/声屿工作台/runtime/
+/声屿工作台/tools/
+/声屿工作台/启动声屿.exe
+/声屿工作台/作品/
+/声屿工作台/本机数据/
+/声屿工作台/work/
+/声屿工作台/ui/bridge.js
+/声屿工作台/ui/bridge.tmp
+/声屿开发/*/
+*.part
+*.gguf
+*.onnx
+*.zip
+*.src
+*.tmp
+# Only the distributable examples are tracked.
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.ogg
+*.opus
+*.silk
+!/声屿工作台/ui/demo.wav
+!/声屿工作台/ui/voices/*.wav
+!/声屿工作台/教程/*（AI合成）.mp3
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
