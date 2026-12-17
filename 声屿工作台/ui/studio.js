@@ -14,7 +14,7 @@ const pagefile=location.protocol==='file:', names={A:'VoxCPM',B:'OmniVoice',C:'Q
 let comparing=false,variants=[];
 let api='',token='',hw=null,clips=[],busy=false,job='',engine='B',level=0,tokenLimit=0,current=null,tab='studio',refplayer=null,clipUrl='',mixUrl='',stopAt=0,wave=[];
 const base='shengyu_v1', a=$('audio');
-const {profiles,voices}=window.studioData;
+const {profiles,voices:stock,studies}=window.studioData,voices=[...stock,...studies];
 const table='<div class="scrollTable"><table><tr><th>档位</th><th>A</th><th>C</th><th>参考</th><th>候选</th><th>建议内存</th></tr>'+profiles.map((p,i)=>'<tr><td>'+p.name+'</td><td>'+(i<2?'0.5B':'2B')+'</td><td>'+(i<3?'0.6B':'1.7B')+'</td><td>'+p.sec+' 秒</td><td>≤ '+p.takes+'</td><td>'+p.ram+' GB</td></tr>').join('')+'</table></div><p>同一档位下，B 和 V 使用 OmniVoice Q8，H 使用 Higgs 4B。档位还会调整分段长度与候选次数。H 的 CPU 模式建议 32 GB 内存，至少预留 13.2 GiB 可用内存。</p>';
 profiles.forEach((p,i)=>{const b=el('button',p.name);b.dataset.val=i+1;$('tier').append(b)});
 function mapped(x){return x.level??({8:1,16:3,32:5}[x.tier]||0)}
@@ -79,7 +79,7 @@ function update(){
  $('fidelity').disabled=design;
  txt('targetHint',design?'未选素材，将按年龄与性别设计新声线。':!cfg.fidelity?'按台词匹配度择优，允许语气自动调整音高与速度。':
   '目标 90% · '+(num===1?'单次生成后评分。增加候选可自动择优。':'先核对台词，再选声线接近的版本。达标可提前结束。'));
- const demo=clips[0]?.preset;
+ const demo=clips[0]?.preset?.transcript?clips[0].preset:null;
  txt('refLabel',demo&&demo.dur<=p.sec+.02?'已配示例台词':demo?'片段将截短，自动识别':'默认离线识别');
  $('transcript').placeholder=demo&&demo.dur<=p.sec+.02?demo.transcript:'可选。填写实际片段的准确台词，留空自动识别。';
  txt('counts',len+' / 12000');const units=$('text').value.replace(/[\s\p{P}]/gu,'').length;
@@ -116,6 +116,8 @@ async function call(url,body={},type='json'){
  return type==='json'?res.json():res.blob()
 }
 function indicate(sys){
+ for(const v of studies)v.dur=sys?.studies?.[v.id];
+ countVoices();
  hw=sys;txt('dest',sys?.output&&sys.output!==sys.defaultDir?sys.output:'项目内 / 作品');$('dest').title=sys?.output||'';$('disconnected').hidden=!!sys;$('status').classList.toggle('ready',!!sys);
  txt('machine',sys?(innerWidth<500?'本地已就绪':'本地已就绪 · '+Math.round(sys.ram)+' GB'):'编辑模式');
  $('power').hidden=!sys;update()
@@ -152,9 +154,14 @@ function drawClips(){
  for(const c of clips){
   const item=el('div','','line track'),btn=button('',async()=>{
    if(refplayer&&refplayer.key===c){stopRef();return}
-   stopRef();a.pause();clipUrl=c.file?URL.createObjectURL(c.file):voiceUrl(c.preset);
-   refplayer=new Audio(clipUrl);refplayer.key=c;refplayer.onended=stopRef;btn.innerHTML=icon('pause');
-   try{await refplayer.play()}catch{stopRef();toast('浏览器无法预听此格式，合成时会用 FFmpeg 解码')}
+   stopRef();a.pause();
+   const player=refplayer=new Audio();player.key=c;player.onended=stopRef;btn.innerHTML=icon('pause');
+   try{
+    const source=c.file||await voiceSource(c.preset);
+    if(refplayer!==player)return;
+    player.src=clipUrl=source instanceof Blob?URL.createObjectURL(source):source;
+    await player.play()
+   }catch{if(refplayer===player){stopRef();toast('无法试听，请检查素材或重新连接本机引擎')}}
   },'plain','play');btn.title='试听素材';btn.setAttribute('aria-label',btn.title);
   const del=button('',()=>{release([c]);clips=clips.filter(x=>x!==c);$('transcript').value='';drawClips()},'plain','close');del.setAttribute('aria-label','移除素材');
   item.append(btn,el('span',c.name,'cut'),el('small',c.file?(c.file.size/1048576).toFixed(2)+' MB':duration(c.preset.dur),'right'),del);
@@ -181,47 +188,100 @@ function avatar(v){
  const av=el('span',v.age==='历史'?v.name.split('·').at(-1)[0]:v.name[0],'avatar');
  av.style.setProperty('--shade',String((voices.indexOf(v)*137+156)%360));av.setAttribute('aria-hidden','true');return av
 }
-function voiceUrl(v){return v.id==='demo'?'ui/demo.wav':'ui/voices/'+v.id+'.wav'}
+function voiceSource(v){
+ if(v.url)return call('study',{key:v.id},'blob');
+ return v.id==='demo'?'ui/demo.wav':'ui/voices/'+v.id+'.wav'
+}
 function useVoice(v){
  if(busy)return;
+ if(v.url&&!v.dur)return studyInfo(v);
  if(clips.some(c=>c.file)&&!confirm('使用示例声音会替换当前已选素材，磁盘文件将保留。继续吗？'))return;
  clearFiles();
- clips=[{id:v.id,preset:v,name:v.name+' · '+v.style+' · '+(v.age==='历史'?'历史录音':'AI 示例')}];drawClips();
+ clips=[{id:v.id,preset:v,name:v.name+' · '+v.style+' · '+(v.url?'学习样音':v.age==='历史'?'历史录音':'AI 示例')}];drawClips();
  if($('dialog').open)$('dialog').close()
 }
 let demoAudio=null,demoToggle=null;
 function haltDemo(){
- if(demoAudio)demoAudio.pause();demoAudio=null;
+ $('studyPlayer')?.pause();
+ if(demoAudio){demoAudio.pause();if(demoAudio.src.startsWith('blob:'))URL.revokeObjectURL(demoAudio.src)}demoAudio=null;
  if(demoToggle){demoToggle.innerHTML=icon('play');demoToggle.classList.remove('playing');demoToggle=null}
 }
 $('dialog').addEventListener('close',()=>{haltDemo();$('dialog').classList.remove('shelf')});
-function voiceLibrary(){
+function studyInfo(v,back=()=>voiceLibrary('学习样音')){
+ haltDemo();
+ const exercise=stock.find(x=>x.id===v.practice),panel=el('div','','studyPanel');
+ const player=el('audio');player.controls=true;player.id='studyPlayer';player.preload='metadata';player.src=voiceSource(exercise);
+ const heading=el('div','','line');
+ heading.append(el('b','原创 AI 练习 · '+exercise.name),button('使用练习音',()=>useVoice(exercise),'mint right'));
+ panel.append(heading,el('p',exercise.transcript),player,el('small','此练习为独立合成的声音，未使用人物原声。'));
+ const source=el('a',v.source+' ↗'),foot=el('div','','line dialogFoot'),pick=el('input');
+ source.href=v.url;source.target='_blank';source.rel='noopener noreferrer';
+ pick.type='file';pick.accept='audio/*,video/mp4,video/webm';pick.hidden=true;
+ const hint=el('p',hw?.studies?'选择有权使用的单人片段，建议 4–8 秒，最多读取前 10 秒，文件不超过 64 MB。仅保存在本机。':'请从启动器重新连接新版引擎，再导入和试听本机片段。','hint');
+ const add=button('导入片段',()=>pick.click(),'primary right','upload');
+ add.disabled=!hw?.studies;
+ pick.onchange=async()=>{
+  const file=pick.files[0];pick.value='';
+  if(!file)return;
+  if(file.size>67108864){hint.textContent='请先将片段裁剪到 64 MB 以内。';return}
+  let uploaded;
+  try{
+   add.disabled=true;hint.textContent='正在本机处理片段…';
+   uploaded=await call('upload',file);
+   const res=await call('importstudy',{key:v.id,id:uploaded.id});
+   v.dur=res.dur;
+   if(hw?.studies)hw.studies[v.id]=v.dur;
+   if(add.isConnected&&$('dialog').open)back()
+  }catch(e){hint.textContent=e.message}
+  finally{add.disabled=false;if(uploaded)release([uploaded])}
+ };
+ foot.append(button('返回声音库',back,'border'));
+ if(v.dur){
+  hint.textContent='本机已保存 '+duration(v.dur)+'。移除本机副本后可以重新导入，原文件会保留。';
+  foot.append(button('移除本机样音',async()=>{
+   if(!confirm('移除「'+v.name+'」的本机样音？原始文件和已生成的作品会保留。'))return;
+   await call('removestudy',{key:v.id});
+   if(clips[0]?.preset===v)clearFiles();
+   if(hw?.studies)delete hw.studies[v.id];delete v.dur;back()
+  },'right text'))
+ }else foot.append(add);
+ pop(v.name+' · '+v.style,source,el('p','参考时间 '+v.span,'hint'),el('p',v.note,'studyNote'),panel,hint,pick,foot)
+}
+function countVoices(){txt('voiceTotal','全部 '+voices.filter(v=>v.dur).length+' 种 ›')}
+function voiceLibrary(initial='全部'){
  a.pause();stopRef();
  const filters=el('div','','line shelfTabs'),list=el('div','','voiceList');
- let category='全部';
+ let category=initial;
  function draw(){
-  haltDemo();list.replaceChildren();
+  haltDemo();list.replaceChildren();countVoices();
   for(const b of filters.children)b.setAttribute('aria-pressed',category===b.textContent);
-  for(const v of voices){
+  for(const v of category==='学习样音'?studies:[...studies.filter(v=>v.dur),...stock]){
    const archive=v.age==='历史';
-   if(!['全部',v.sex+'声',v.age,archive?'历史录音':'AI 角色'].includes(category))continue;
+   if(!['全部',v.sex+'声',v.age,v.url?'学习样音':archive?'历史录音':'AI 角色'].includes(category))continue;
    const row=el('div','','voiceRow'),copy=el('div','','voiceCopy'),playing=button('',async()=>{
     const same=demoToggle===playing;haltDemo();if(same)return;
-    demoToggle=playing;demoAudio=new Audio(voiceUrl(v));demoAudio.onended=haltDemo;
+    demoToggle=playing;const player=demoAudio=new Audio();player.onended=haltDemo;
     playing.innerHTML=icon('pause');playing.classList.add('playing');
-    try{await demoAudio.play()}catch(e){if(demoToggle===playing){haltDemo();toast('试听失败，请检查本地样音文件')}}
+    try{
+     const src=await voiceSource(v);if(demoAudio!==player)return;
+     player.src=src instanceof Blob?URL.createObjectURL(src):src;await player.play()
+    }catch(e){if(demoAudio===player){haltDemo();toast('试听失败，请检查本地样音文件')}}
    },'roundPlay','play');
    playing.title='试听 '+v.name;playing.setAttribute('aria-label',playing.title);
-   copy.append(el('b',v.name),el('small',(archive?'历史录音':v.age+v.sex+'声')+' · '+v.style+' · '+duration(v.dur)));
+   const detail=()=>studyInfo(v,()=>voiceLibrary(category));
+   copy.append(el('b',v.name));
+   if(v.url)copy.append(button('出处与练习',detail,'studySource'));
+   copy.append(el('small',(v.url?'学习样音':archive?'历史录音':v.age+v.sex+'声')+' · '+v.style+' · '+(v.dur?duration(v.dur):'待导入')));
+   if(!v.dur){row.append(avatar(v),copy,button('导入',detail,'border'));list.append(row);continue}
    const chosen=clips[0]?.preset===v;
    const select=button(chosen?'已选':'使用',()=>useVoice(v),chosen?'mint':'border');
    select.setAttribute('aria-label','使用 '+v.name);row.append(avatar(v),copy,playing,select);list.append(row)
   }
   list.scrollTop=0
  }
- for(const name of ['全部','女声','男声','儿童','长者','历史录音'])filters.append(button(name,()=>{category=name;draw()}));
+ for(const name of ['全部','学习样音','女声','男声','儿童','长者','历史录音'])filters.append(button(name,()=>{category=name;draw()}));
  draw();$('dialog').classList.add('shelf');
- pop('示例声音库',filters,list,el('p','角色声线由 AI 创作。历史录音保留底噪与口音，跨语言合成效果可能有差异。请勿将合成语音当作本人原话。','hint'))
+ pop('示例声音库',filters,list,el('p','「学习样音」含节目出处、时间点与原创 AI 练习。角色声音由 AI 创作，历史录音保留底噪。请勿将合成语音当作本人原话。','hint'))
 }
 function scriptLibrary(){
  const shelf=el('div','','scriptShelf'),list=el('div','','scriptList'),preview=el('div','','scriptPreview');
@@ -242,7 +302,7 @@ function scriptLibrary(){
 }
 on('demo',voiceLibrary);
 for(const key of ['demo','libai','alice']){const v=voices.find(x=>x.id===key);const b=button(v.name,()=>useVoice(v),'quick'); b.prepend(avatar(v));b.title=v.style+' · 选作参考声音';$('quickVoices').append(b)}
-$('quickVoices').append(button('全部 '+voices.length+' 种 ›',voiceLibrary,'text right'));
+const total=button('全部 '+stock.length+' 种 ›',()=>voiceLibrary(),'text right');total.id='voiceTotal';$('quickVoices').append(total);
 for(const ev of ['dragover','dragleave','drop'])$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.toggle('drag',ev==='dragover');if(ev==='drop'&&!busy)files(e.dataTransfer.files)});
 document.addEventListener('paste',e=>{if(e.clipboardData?.files.length&&!busy&&!$('dialog').open)files(e.clipboardData.files)});
 function fill(s,title){

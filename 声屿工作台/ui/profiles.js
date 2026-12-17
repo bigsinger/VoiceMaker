@@ -51,6 +51,63 @@ window.studioData={
    "tokens": 355
   }
  ],
+ "studies": [
+  {
+   "id": "study_shibanyu",
+   "practice": "practice_timing",
+   "name": "石班瑜",
+   "sex": "男",
+   "style": "喜剧对白",
+   "source": "央视《越战越勇》",
+   "url": "https://tv.cctv.com/2023/06/14/VIDE3mRZL0myAJcRLhtaEdes230614.shtml",
+   "span": "01:01.5–01:05.8",
+   "note": "留意前半句的快速叮嘱，以及收尾时突然拉长的音节。"
+  },
+  {
+   "id": "study_zhangyi",
+   "practice": "practice_dialogue",
+   "name": "张艺",
+   "sex": "男",
+   "style": "港片对白",
+   "source": "芒果 TV《声临其境》第二季",
+   "url": "https://www.mgtv.com/b/327625/5497866.html",
+   "span": "02:16.9–02:23.7",
+   "note": "张艺为梁朝伟饰演的陈永仁配音。听他如何用短句之间的停顿表达戒备。"
+  },
+  {
+   "id": "study_yeqing",
+   "practice": "practice_narration",
+   "name": "叶清",
+   "sex": "男",
+   "style": "纪录片旁白",
+   "source": "央视《城市24小时》武汉篇",
+   "url": "https://tv.cctv.com/2019/06/10/VIDEdOtUkSh85UFqwg1HOAjw190610.shtml",
+   "span": "01:03.4–01:08.5",
+   "note": "比较两个并列地名的重音与尾音，注意中间留出的空白。"
+  },
+  {
+   "id": "study_yangmi",
+   "practice": "practice_interview",
+   "name": "杨幂",
+   "sex": "女",
+   "style": "日常访谈",
+   "source": "央视《中国电影报道》杨幂专访",
+   "url": "https://tv.cctv.com/2019/03/12/VIDEj5nE7wFKIWraP7hn4vBH190312.shtml",
+   "span": "02:07.3–02:12.5",
+   "note": "听说话人从转述提问到直接回答时，语速和语调怎样变化。"
+  },
+  {
+   "id": "study_baomuzhongyang",
+   "practice": "practice_radio",
+   "name": "宝木中阳",
+   "sex": "男",
+   "style": "播客对谈",
+   "source": "陆庚宜《庚宜Lu音棚》宝木中阳篇（下）",
+   "url": "https://www.xiaoyuzhoufm.com/episode/6992f003a22480add64b8581",
+   "span": "21:52.8–21:57.1",
+   "note": "同一个词出现两次，听第二次之前的停顿和落音如何强调观点。"
+  }
+ ],
  "voices": [
   {
    "id": "demo",
@@ -143,13 +200,49 @@ window.studioData={
    "transcript": "我在这条河上摆了一辈子的渡船，哪处水浅，哪处水深，听一听就知道。"
   },
   {
-   "id": "sun",
-   "name": "孙中山",
+   "id": "practice_timing",
+   "name": "喜剧反转",
    "sex": "男",
-   "age": "历史",
-   "style": "汉语演说",
-   "dur": 4.58,
-   "transcript": "我们大家是中国的人。"
+   "age": "青年",
+   "style": "语速反差",
+   "dur": 4.48,
+   "transcript": "你猜我起了多早？天还没亮！结果，今天是星期天。"
+  },
+  {
+   "id": "practice_dialogue",
+   "name": "短句对白",
+   "sex": "男",
+   "age": "中年",
+   "style": "停顿留白",
+   "dur": 4.86,
+   "transcript": "别开灯。门外那个人，还没走。你听，脚步又近了。"
+  },
+  {
+   "id": "practice_narration",
+   "name": "城市旁白",
+   "sex": "男",
+   "age": "中年",
+   "style": "并列重音",
+   "dur": 5.49,
+   "transcript": "一条河，穿过两座城。一岸是老码头，一岸是新车站。"
+  },
+  {
+   "id": "practice_interview",
+   "name": "轻松访谈",
+   "sex": "女",
+   "age": "青年",
+   "style": "对话语气",
+   "dur": 5.16,
+   "transcript": "你问我最喜欢哪一个季节？我想，还是刚入秋的时候吧。"
+  },
+  {
+   "id": "practice_radio",
+   "name": "对谈重音",
+   "sex": "男",
+   "age": "中年",
+   "style": "关键词强调",
+   "dur": 5.18,
+   "transcript": "我喜欢拍照，最打动我的，其实是拍照之前的那一秒。"
   },
   {
    "id": "moon",

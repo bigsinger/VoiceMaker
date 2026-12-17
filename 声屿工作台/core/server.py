@@ -13,6 +13,26 @@ session=set()
 closed=False
 def active():return job and job.status['state']=='running'
 import records as recs
+def check_sources(ids):
+ available=e.VOICES.keys()|session
+ if any(key in e.STUDIES for key in ids):available.update(e.study_durations())
+ if any(key not in available for key in ids):raise ValueError('素材已过期，请重新导入')
+def import_study(obj):
+ target=e.study_path(obj['key'])
+ source=obj['id']
+ if source not in session:raise ValueError('请重新选择素材')
+ if target.exists():raise ValueError('样音已存在，请先移除旧片段')
+ j=Job({})
+ try:
+  raw=(W/(source+'.src')).read_bytes()
+  x,_=e.speech(j.decode(raw,'highpass=f=65',10))
+  if len(x)<1.65*e.S:raise ValueError('有效人声不足 1.65 秒')
+  tmp=j.tmp/'sample.wav'
+  j.ff(x,['-c:a','pcm_s16le',str(tmp)])
+  target.parent.mkdir(exist_ok=True)
+  tmp.rename(target)
+  return dict(dur=round(len(x)/e.S,2))
+ finally:shutil.rmtree(j.tmp,ignore_errors=True)
 def request_estimate(obj):
  hw=info();c=e.config(obj,hw)
  lines=e.segments(str(obj.get('text','')),c['limit'])
@@ -22,7 +42,7 @@ def request_estimate(obj):
  return est
 def similarity(obj):
  key=valid(obj['id']);ids=obj.get('ids',[])
- if ids and any(i not in e.VOICES and i not in session for i in ids):raise ValueError('参考已过期，请重新导入')
+ check_sources(ids)
  other=None
  if ids:
   d=read(recs.find(key)/'记录.json')
@@ -82,7 +102,11 @@ class API(BaseHTTPRequestHandler):
     session.add(key)
     return self.send({'id':key})
    obj=json.loads(self.rfile.read(n) or '{}')
-   if self.path=='/system':return self.send(dict(**info(),**recs.output_info(),busy=job.id if active() else None))
+   if self.path=='/system':return self.send(dict(**info(),**recs.output_info(),studies=e.study_durations(),busy=job.id if active() else None))
+   if self.path=='/study':
+    key=obj['key']
+    if key not in e.study_durations():raise ValueError('请先导入学习样音')
+    return self.send(e.study_path(key).read_bytes(),'audio/wav')
    if self.path=='/history':return self.send(recs.history())
    if self.path=='/estimate':return self.send(request_estimate(obj))
    if self.path=='/log':return self.send(recs.log(valid(obj['id'])))
@@ -108,9 +132,14 @@ class API(BaseHTTPRequestHandler):
     if folder.is_dir() and not folder.is_symlink():os.startfile(folder.resolve())
     return self.send({})
    with lock:
+    if self.path in ('/importstudy','/removestudy'):
+     if active():raise ValueError('任务进行中，请稍后更改学习样音')
+     if self.path=='/importstudy':return self.send(import_study(obj))
+     e.study_path(obj['key']).unlink(missing_ok=True)
+     return self.send({})
     if self.path=='/start':
      if active():raise ValueError('已有任务运行中，请等待或取消')
-     if any(k not in e.VOICES and k not in session for k in obj.get('ids',[])):raise ValueError('素材已过期，请重新导入')
+     check_sources(obj.get('ids',[]))
      job=Job(obj)
      threading.Thread(target=job.launch,daemon=True).start()
      return self.send({'id':job.id})

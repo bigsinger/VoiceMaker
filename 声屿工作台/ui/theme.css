@@ -102,6 +102,13 @@ footer{padding:17px 1px 22px;justify-content:space-between;color:#627b7a;font-si
 .voiceRow{display:flex;gap:14px;align-items:center;border-top:1px solid #e6efec;padding:11px 5px}
 .voiceRow .border{font-weight:600;font-size:13px;color:var(--teal);padding:6px 15px}
 .voiceCopy{flex:1;min-width:0}.voiceCopy b{font-size:15px}.voiceCopy small{display:block}
+.shelfTabs{flex-wrap:wrap}
+.studySource{margin-left:8px;padding:2px 5px;font-size:12px;background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:3px}
+.studyNote{margin:16px 0;line-height:1.7}
+.studyPanel{background:var(--faint);border-radius:14px;padding:16px;margin-bottom:14px}
+.studyPanel p{font-size:14px;margin:10px 0}.studyPanel audio{width:100%;height:38px}
+.shelf #inner>a{color:var(--teal);text-underline-offset:4px}
+.licenseNotice{margin:12px 0;padding:10px 14px;border-radius:10px;background:#fff6e7;color:#70491d;font-size:13px;line-height:1.65}
 .roundPlay{width:34px;height:34px;border-radius:50%;background:var(--mint);color:var(--teal);padding:0;flex-shrink:0}
 .roundPlay.playing,.roundPlay:hover:not(:disabled){background:var(--teal);color:white}
 .scrollTable{overflow-x:auto}.scrollTable table{white-space:nowrap}

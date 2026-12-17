@@ -8,6 +8,7 @@ import re
 import sys
 import unittest
 from urllib.parse import unquote, urlsplit
+import wave
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,27 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(path.read_bytes()[:4], b"RIFF")
         for link in local_links((build.APP / "工作台.html").read_text("utf-8-sig")):
             self.assertTrue((build.APP / link).is_file(), link)
+
+    def test_study_cards_and_exercises(self):
+        ui = build.APP / "ui"
+        config = (ui / "profiles.js").read_text("utf-8-sig").strip()
+        data = json.loads(config.removeprefix("window.studioData=").removesuffix(";"))
+        stock = {v["id"]: v for v in data["voices"]}
+        studies = data["studies"]
+        self.assertEqual({s["name"] for s in studies}, {"石班瑜", "张艺", "叶清", "杨幂", "宝木中阳"})
+        self.assertEqual(len({s["id"] for s in studies}), len(studies))
+        self.assertEqual(len({s["practice"] for s in studies}), len(studies))
+        for item in studies:
+            self.assertRegex(item["id"], r"^study_[a-z]+$")
+            self.assertNotIn(item["id"], stock)
+            self.assertNotIn(item["name"], [v["name"] for v in stock.values()])
+            self.assertEqual(urlsplit(item["url"]).scheme, "https")
+            self.assertTrue(item["span"] and item["note"] and item["source"])
+            exercise = stock[item["practice"]]
+            self.assertTrue(exercise["transcript"])
+            with wave.open(str(ui / "voices" / (exercise["id"] + ".wav"))) as f:
+                self.assertEqual((f.getnchannels(), f.getsampwidth(), f.getframerate()), (1, 2, 24000))
+                self.assertAlmostEqual(f.getnframes() / f.getframerate(), exercise["dur"], places=2)
 
     def test_portable_guides_in_memory(self):
         # Exercise the real writer with just the guides and referenced assets.

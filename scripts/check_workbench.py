@@ -122,6 +122,20 @@ def exercise(s, cases):
         require(len(s.call(route, raw=True)) > 0, route)
     demo = (s.app / "ui/demo.wav").read_bytes()
     clip = s.call("/upload", demo)["id"]
+    # Exercise the study library in isolation using the bundled synthetic demo.
+    data = (s.app / "ui/profiles.js").read_text("utf-8-sig").strip()
+    key = json.loads(data.removeprefix("window.studioData=").removesuffix(";"))["studies"][0]["id"]
+    require(system["studies"] == {}, "隔离环境不应包含本机样音")
+    s.call("/study", {"key": key}, expected=400)
+    s.call("/importstudy", {"key": "../demo", "id": clip}, expected=400)
+    imported = s.call("/importstudy", {"key": key, "id": clip})
+    s.call("/importstudy", {"key": key, "id": clip}, expected=400)
+    require(s.call("/system", {})["studies"] == {key: imported["dur"]}, "学习样音时长不一致")
+    require(s.call("/study", {"key": key}, raw=True).startswith(b"RIFF"), "无法试听学习样音")
+    s.call("/ui/voices/" + key + ".wav", expected=404)
+    s.call("/removestudy", {"key": key})
+    s.call("/study", {"key": key}, expected=400)
+    s.call("/start", {"ids": [key]}, expected=400)
     s.call("/drop", {"ids": [clip]})
     require(not (s.app / "work" / (clip + ".src")).exists(), "移除音频失败")
     s.call("/setdir", {"path": str(s.app / "models")}, expected=400)

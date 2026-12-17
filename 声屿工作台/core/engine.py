@@ -1,5 +1,5 @@
 """Offline audio pipeline. Files and paths are assigned internally."""
-import ctypes as ct, os, sys, subprocess as sp, time, threading, re, json, random, shutil, hashlib, secrets, math
+import ctypes as ct, os, sys, subprocess as sp, time, threading, re, json, random, shutil, hashlib, secrets, math, wave
 from pathlib import Path
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -22,7 +22,27 @@ B=['omnivoice-base-Q8_0.gguf','omnivoice-tokenizer-Q8_0.gguf']
 DATA=json.loads((ROOT/'ui/profiles.js').read_text(encoding='utf-8-sig').strip().removeprefix('window.studioData=').removesuffix(';'))
 PROFILES=DATA['profiles']
 VOICES={v['id']:v for v in DATA['voices']}
+STUDIES={v['id']:v for v in DATA['studies']}
+STUDY_DIR=recs.LOCAL/'学习样音'
+def study_path(key):
+ if key not in STUDIES or not re.fullmatch(r'study_[a-z]+',key):raise ValueError('未知学习样音')
+ path=STUDY_DIR/(key+'.wav')
+ if path.resolve()!=path:raise ValueError('学习样音应保存在本机数据目录内')
+ return path
+def study_durations():
+ result={}
+ for key in STUDIES:
+  try:
+   path=study_path(key)
+   if not path.is_file() or path.stat().st_size>1024*1024:continue
+   with wave.open(str(path),'rb') as src:
+    n=src.getnframes()
+    if (src.getnchannels(),src.getframerate(),src.getsampwidth())!=(1,S,2):continue
+    if 1.65*S<=n<=10*S and len(src.readframes(n))==n*2:result[key]=round(n/S,2)
+  except (OSError,ValueError,wave.Error,EOFError):continue
+ return result
 def preset_path(key):
+ if key in STUDIES:return study_path(key)
  if key not in VOICES:raise ValueError('未找到示例声音')
  return Path('ui/demo.wav') if key=='demo' else Path('ui/voices')/(key+'.wav')
 def dump(f,obj):
@@ -236,7 +256,7 @@ class Job:
   best=[];bad=[]
   for j,f in enumerate(ids):
    if not analysis:self.progress('分析参考素材 %d / %d'%(j+1,len(ids)),3+9*j/len(ids))
-   src=preset_path(f) if f in VOICES else W/(valid(f)+'.src')
+   src=preset_path(f) if f in VOICES or f in STUDIES else W/(valid(f)+'.src')
    if not src.is_file():raise ValueError('素材已过期，请重新导入')
    try:
     x,r=speech(self.decode(src.read_bytes(),'highpass=f=65',90))
@@ -279,7 +299,8 @@ class Job:
   trans=self.o.get('transcript','').strip() or (preset['transcript'] if full else asr(x))
   if not re.search(r'\w',trans) or len(trans)>450:raise ValueError('没有识别出参考台词，请换清晰人声或手填相应片段的台词')
   (self.tmp/'ref.txt').write_text(trans,encoding='utf8')
-  return dict(seconds=round(len(x)/S,2),used=used,skipped=bad,text=trans,preset=preset['id'] if preset else None)
+  key=ids[0] if len(ids)==1 and (preset or ids[0] in STUDIES) else None
+  return dict(seconds=round(len(x)/S,2),used=used,skipped=bad,text=trans,preset=key)
  def infer(self,c,sty,line,ref,seed,j):
   e=c['engine'];wav=self.tmp/'take.wav'
   if wav.exists():wav.unlink()
@@ -407,7 +428,7 @@ class Job:
     self.extractor=recs.speaker()
    except Exception:self.write('本次无法加载声线分析，使用台词匹配度择优')
    if self.extractor:
-    if not sty['soften'] and not sty['semitones'] and ref['preset'] not in ('sun','moon','fdr'):
+    if not sty['soften'] and not sty['semitones'] and VOICES.get(ref['preset'],{}).get('age')!='历史':
      self.spectrum=self.spectra(self.decode((self.tmp/'ref.wav').read_bytes()))
     self.write('原声优先 · 核对台词后比较处理后的声线，目标 90%%，每段最多 %d 次'%c['takes'])
   if c['fidelity'] and ref['used']:

@@ -20,7 +20,7 @@
 <div id="drop"><div id="missing"><span class="big" data-ico="upload"></span><div><strong>拖入一条或多条录音</strong><p class="hint">同一人清晰干声 · WAV、MP3、M4A、FLAC 等</p></div></div>
 <div id="files"></div><div class="line filecmd"><button id="add" class="mint" data-ico="plus">添加音频</button><button id="folder" class="border" data-ico="folder">选择文件夹</button><button id="clear" class="text" hidden>移除全部</button></div></div>
 <div id="quickVoices" aria-label="快速选择示例声音"></div>
-<details id="refBox"><summary>参考台词 <span id="refLabel" class="quiet">默认离线识别</span></summary><textarea id="transcript" rows="2" maxlength="450" placeholder="可选。仅当你确定截取片段的原话时才填写，留空会自动识别。"></textarea><p class="hint">多条录音会自动选取清晰片段，按档位选取最多 6–10 秒。示例声音自带台词，截短后会重新识别。</p></details>
+<details id="refBox"><summary>参考台词 <span id="refLabel" class="quiet">默认离线识别</span></summary><textarea id="transcript" rows="2" maxlength="450" placeholder="可选。仅当你确定截取片段的原话时才填写，留空会自动识别。"></textarea><p class="hint">多条录音会自动选取清晰片段，按档位选取最多 6–10 秒。内置示例自带台词，截短后重新识别。导入的学习样音由本机识别。</p></details>
 </article>
 <article class="script"><div class="line heading"><h2 data-ico="file">朗读文稿</h2><button class="text right" id="example" data-ico="file">示例文稿</button><button class="text" id="txt" data-ico="upload">导入 TXT</button><input type="file" hidden accept=".txt,.md" id="txtFile"></div>
 <div class="editor"><textarea id="text" maxlength="12000" spellcheck="false" aria-label="朗读文稿" placeholder="在这里粘贴播客脚本、故事或旁白…&#10;&#10;用空行分段，长段落会按标点自动拆分。"></textarea>
@@ -54,6 +54,7 @@
 <article id="result" hidden><div class="line heading"><h2 id="outTitle"></h2><button class="right text" id="locate" data-ico="folder">打开目录</button></div>
 <div id="auditions" hidden></div><div id="player"><button id="play" class="primary" data-ico="play" aria-label="播放"></button><div class="wave"><canvas id="canvas" height="90"></canvas><input type="range" min="0" max="10000" value="0" id="seek" aria-label="进度"></div><span id="timer"></span></div><audio id="audio" preload="metadata"></audio>
 <div class="line downloads"><div id="detail"></div><div class="line right" id="downloads"></div></div>
+<p class="licenseNotice" role="note"><b>商用授权提醒</b>　生成音频不附带商业授权。商用前请确认已取得声音、录音、文稿和模型所需的许可。分享时请标注 AI 合成，勿冒充本人发言。</p>
 <div class="line resultActions"><button id="analyze" class="mint" data-ico="wave">相似度分析</button><small id="lastScore"></small><button id="readLog" class="right text" data-ico="file">生成日志</button></div><details id="details"><summary>分段核对与重做</summary><div id="meta"></div><div id="sections"></div></details></article>
 <article hidden id="library"><div class="line heading"><h2 data-ico="folder">本地作品与任务</h2><button id="sync" class="text right" data-ico="reset">刷新</button><button id="root" class="border">打开目录</button></div>
 <div class="line filters"><input id="search" placeholder="搜索标题、引擎或日期" aria-label="搜索任务">
