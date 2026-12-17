@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "modelscope": "https://modelscope.cn/models",
+  "huggingface": "https://hf-mirror.com",
+  "github": "https://gh-proxy.com",
+  "pypi": "https://mirrors.aliyun.com/pypi"
+}
