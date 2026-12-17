@@ -18,7 +18,7 @@ else:
   assert len(seen)==8
   for f in sorted(P.rglob('*')):
    rel=f.relative_to(P)
-   if rel.parts[0] in ('作品','work','models') or '__pycache__' in rel.parts or f.suffix in ('.log','.pyc','.tmp') or not f.is_file():continue
+   if rel.parts[0] in ('作品','work','models','本机数据') or '__pycache__' in rel.parts or f.suffix in ('.log','.pyc','.tmp') or not f.is_file():continue
    if f.name=='bridge.js':assert len(f.read_bytes())<45
    z.write(f,'声屿工作台/'+rel.as_posix(),compress_type=zipfile.ZIP_DEFLATED,compresslevel=1)
   z.mkdir('声屿工作台/作品/')

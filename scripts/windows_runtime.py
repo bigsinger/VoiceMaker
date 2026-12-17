@@ -112,6 +112,8 @@ def prepare_runtime(app, cache, fetch, check):
                     shutil.copyfile(dll, runtime / dll.name)
             compile_launchers(app, stage)
             verify(stage)
+            for path in stage.rglob("*.md"):
+                path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
             shutil.copytree(stage, app, dirs_exist_ok=True)
     if not check:
         bridge = app / "ui/bridge.js"

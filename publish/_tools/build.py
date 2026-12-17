@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,9 @@ APP = PUBLISH.parent / "声屿工作台"
 DIST = PUBLISH / "dist"
 ROOT_FILES = {"工作台.html", "启动声屿.exe", "先读我.txt", "models.sha256"}
 SUBDIRS = ("core", "ui", "models", "runtime", "tools", "licenses", "教程")
+GUIDES = {"教程/" + name: name for name in (
+    "从一段人声到一期播客.md", "声音与文稿来源.md", "技术与组件.md", "设计原型.html",
+)}
 REQUIRED = ROOT_FILES | {
     "core/start.py", "core/server.py", "core/engine.py", "core/records.py",
     "ui/studio.js", "ui/theme.css", "ui/demo.wav", "ui/guide.js", "ui/coast.svg",
@@ -60,7 +64,10 @@ def walk(folder):
 
 def inventory(app):
     regular(app)
+    docs = app.parent / "docs"
+    regular(docs)
     files = {name: app / name for name in ROOT_FILES}
+    files.update({key: docs / name for key, name in GUIDES.items()})
     for f in files.values():
         regular(f)
     regular(app / "ui")
@@ -77,6 +84,8 @@ def inventory(app):
         regular(app / name)
         for f in walk(app / name):
             key = f.relative_to(app).as_posix()
+            if name == "教程" and not f.name.endswith("（AI合成）.mp3"):
+                continue  # Older checkouts may still contain stale copies of the guides.
             if key.casefold() == BRIDGE:
                 continue  # Never copy a live engine's local session key.
             if key.startswith("ui/voices/"):
@@ -86,7 +95,7 @@ def inventory(app):
                 if key != "ui/demo.wav" and not (name == "教程" and f.name.endswith("（AI合成）.mp3")):
                     continue
             files[key] = f
-    missing = sorted(k for k in REQUIRED | voices if k not in files or not files[k].stat().st_size)
+    missing = sorted(k for k in REQUIRED | voices | GUIDES.keys() if k not in files or not files[k].stat().st_size)
     if missing:
         raise ValueError("缺少必要文件或文件为空：" + "、".join(missing))
     if len({k.casefold() for k in files}) != len(files):
@@ -108,6 +117,12 @@ def inventory(app):
     return version[1], dict(sorted(files.items())), hashes
 
 
+def offline_guide(path):
+    """Resolve repository links from the tutorial directory inside the portable app."""
+    text = path.read_text("utf-8")
+    return text.replace("../声屿工作台/教程/", "").replace("../声屿工作台/", "../").encode("utf-8")
+
+
 def stream(src, dest=None):
     digest = hashlib.sha256()
     while block := src.read(BLOCK):
@@ -127,7 +142,8 @@ def package(path, app, files, hashes):
             entry = zipfile.ZipInfo.from_file(f, prefix + key, strict_timestamps=False)
             if key not in hashes:
                 entry.compress_type = zipfile.ZIP_DEFLATED
-            with f.open("rb") as src, z.open(entry, "w") as dest:
+            source = io.BytesIO(offline_guide(f)) if key in GUIDES else f.open("rb")
+            with source as src, z.open(entry, "w") as dest:
                 checks[entry.filename] = stream(src, dest)
             if key in hashes and checks[entry.filename] != hashes[key]:
                 raise ValueError(f"{key} 的 SHA-256 与模型清单不符。")

@@ -5,6 +5,11 @@ pushd "%~dp0" || exit /b 1
 set "PYTHONUTF8=1"
 set "PY=声屿工作台\runtime\python.exe"
 if exist "%PY%" goto run
+for %%A in (%*) do if /i "%%~A"=="--check" (
+    echo 缺少运行环境，无法离线检查。请先运行「首次准备.cmd」，或使用已安装的 Python 单独检查模型。
+    set "RC=1"
+    goto finish
+)
 set "PY=.setup-cache\bootstrap\python\python.exe"
 echo 正在准备首次运行所需的 Python…
 powershell.exe -NoProfile -NonInteractive -Command ^
@@ -20,7 +25,7 @@ if errorlevel 1 goto error
 :run
 "%PY%" -X utf8 -B scripts\setup.py %*
 if errorlevel 1 goto error
-echo 完成。双击「声屿工作台\启动声屿.exe」即可使用。
+if "%~1"=="" echo 完成。双击「声屿工作台\启动声屿.exe」即可使用。
 set "RC=0"
 goto finish
 :error

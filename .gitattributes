@@ -1,4 +1,7 @@
 * text=auto
+*.[mM][dD] text eol=lf
+*.[mM][dD][xX] text eol=lf
+*.[mM][aA][rR][kK][dD][oO][wW][nN] text eol=lf
 *.cmd text eol=crlf
 *.py text eol=lf
 *.js text eol=lf

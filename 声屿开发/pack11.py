@@ -6,9 +6,7 @@ if 'init' in sys.argv:
  manifest={}
  for name in ('higgs-audio-v3-tts-4b-q8_0.gguf','3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx'):
   if not (P/'models'/name).exists():
-   print('copy',name,flush=True)
-   with (P.parent/'.voice-studio/compare-models'/name).open('rb') as a,(P/'models'/name).open('xb') as b:
-    while t:=a.read(8*1024*1024):b.write(t)
+   raise FileNotFoundError(f'缺少 {name}，请先运行 python scripts/setup.py --models-only')
  with zipfile.ZipFile(Z,'x',allowZip64=True) as z:
   for f in sorted((P/'models').glob('*')):
    print(f.name,flush=True)
